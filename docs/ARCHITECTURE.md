@@ -30,7 +30,7 @@ All module owners import shared contracts from `taip.common.contracts`; do **not
 - `mathematical_verification`: may import `common`.
 - `benchmark`: may import `common` and use published model interface types, without importing orchestration internals.
 - `orchestration`: may import `common`, `ai_integration`, and public verification interfaces.
-- `application`: composes `common`, `problem_management`, and public mathematical verification interfaces; it is the outermost TAIP layer and may expose them over HTTP.
+- `application`: composes `common`, `problem_management`, public mathematical verification interfaces, and the benchmark pilot. It is the outermost TAIP layer and exposes the workflow over HTTP and the pilot through a CLI.
 
 Dependencies on concrete classes across module boundaries should be avoided; use public interfaces. If an interface is needed by multiple modules, agree on its home before implementing it.
 

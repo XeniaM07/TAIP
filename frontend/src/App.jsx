@@ -134,7 +134,7 @@ export default function App() {
     return request(`/sessions/${segment(session.session_id)}/models/${segment(selectedModel)}/${actionName}?session_view=true`, { method: 'POST' });
   }
 
-  const data = workspace?.draft?.data;
+  const data = workspace?.snapshot?.data || workspace?.draft?.data;
   const assignments = workspace?.solution?.assignments || [];
   const lookup = useMemo(() => ({
     requirements: Object.fromEntries((data?.requirements || []).map((row) => [row.requirement_id, row])),
@@ -142,6 +142,7 @@ export default function App() {
     subjects: Object.fromEntries((data?.subjects || []).map((row) => [row.subject_id, row.name])),
     slots: Object.fromEntries((data?.time_slots || []).map((row) => [row.slot_id, row])),
     rooms: Object.fromEntries((data?.rooms || []).map((row) => [row.room_id, row.name])),
+    teachers: Object.fromEntries((data?.teachers || []).map((row) => [row.teacher_id, row.name])),
   }), [data]);
 
   return <main className="shell">
@@ -169,9 +170,10 @@ export default function App() {
         <label htmlFor="draft" className="editor-label">Constraint &amp; timetable editor <span>JSON · edit entities and constraints</span></label><textarea id="draft" className="code-editor" value={draftText} onChange={(e) => setEditors((current) => ({ ...current, [currentEditorKey]: { ...current[currentEditorKey], text: e.target.value } }))} spellCheck="false" placeholder="Extract a draft to edit timetable data." disabled={!workspace?.draft || busy}/>
         {workspace?.proposal?.missing_information?.length > 0 && <div className="verification FAILED"><strong>Extraction needs explicit data</strong>{workspace.proposal.missing_information.map((item, i) => <small key={`${item.code}-${i}`}>{item.message}</small>)}</div>}
         {workspace?.proposal?.unsupported_requirements?.length > 0 && <div className="verification FAILED"><strong>Unsupported requirements</strong>{workspace.proposal.unsupported_requirements.map((item, i) => <small key={i}>{item}</small>)}</div>}
+        <RuleEvidence rules={data?.constraints} evidence={workspace?.constraint_evidence} lookup={lookup} />
         <div className="solution-heading"><div><h3>Generated timetable</h3><p>Assignments from the selected model</p></div>{workspace?.solution && <button className="button text-button" disabled={busy || retry.reusesResult} onClick={() => action('Verification complete', () => modelAction('verify'), [selectedModel])}>Verify solution ↗</button>}</div>
         <div className="table-wrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Day</th><th>Period</th><th>Room</th></tr></thead><tbody>{assignments.map((assignment) => { const req = lookup.requirements[assignment.requirement_id]; const slot = lookup.slots[assignment.slot_id]; return <tr key={`${assignment.requirement_id}-${assignment.occurrence}`}><td>{lookup.classes[req?.class_id] || req?.class_id || '—'}</td><td>{lookup.subjects[req?.subject_id] || req?.subject_id || '—'}</td><td>{slot?.day || '—'}</td><td>{slot?.period ?? '—'}</td><td>{lookup.rooms[assignment.room_id] || assignment.room_id}</td></tr>; })}{assignments.length === 0 && <tr><td colSpan="5" className="empty-cell">Your timetable will appear here after solving.</td></tr>}</tbody></table></div>
-        {workspace?.verification && <div className={`verification ${workspace.verification.status}`}><strong>Verification: {workspace.verification.status}</strong><span>{workspace.verification.violations.length ? `${workspace.verification.violations.length} violation(s)` : 'No constraint violations found.'}</span>{workspace.verification.violations.map((violation, i) => <small key={i}>{violation.message}</small>)}</div>}
+        {workspace?.verification && <VerificationEvidence result={workspace.verification} rules={data?.constraints} evidence={workspace.constraint_evidence} lookup={lookup} />}
         {session && <button className="button text-button session-refresh" disabled={busy} onClick={() => action('Session refreshed', () => request(`/sessions/${segment(session.session_id)}`))}>Refresh session ↻</button>}
       </section>
     </section>
@@ -179,6 +181,72 @@ export default function App() {
     {(error || notice) && <div className={`toast ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{error || notice}<button aria-label="Dismiss notification" onClick={() => { setError(''); setNotice(''); }}>×</button></div>}
     <footer><span>TAIP · Lab 06</span><span>{runtime?.mode === 'mock' ? 'Mock providers' : 'Configured AI providers'} · independent timetable verification</span></footer>
   </main>;
+}
+
+function slotLabel(id, lookup) {
+  const slot = lookup.slots[id];
+  return slot ? `${slot.day}, period ${slot.period}` : id;
+}
+
+function ruleParameters(parameters, lookup) {
+  return Object.entries(parameters).map(([name, value]) => {
+    if (name === 'slot_ids') return value.map((id) => slotLabel(id, lookup)).join(', ');
+    if (name === 'teacher_id') return value === null ? 'All teachers' : lookup.teachers[value] || value;
+    if (name === 'class_id') return value === null ? 'All classes' : lookup.classes[value] || value;
+    if (name === 'room_id') return lookup.rooms[value] || value;
+    if (name === 'requirement_id') {
+      const req = lookup.requirements[value];
+      return req ? `${lookup.classes[req.class_id]} · ${lookup.subjects[req.subject_id]}` : value;
+    }
+    return `${name.replaceAll('_', ' ')}: ${value}`;
+  }).join(' · ');
+}
+
+function RuleSource({ rule, status }) {
+  if (status === 'matched') return <blockquote>{rule.source_text}</blockquote>;
+  if (status === 'edited') return <small>Manually added or edited</small>;
+  if (status === 'unmatched') return <small>Proposed quote absent from the prompt: <q>{rule.source_text}</q></small>;
+  return <small>Prompt excerpt unavailable</small>;
+}
+
+function RuleEvidence({ rules = [], evidence, lookup }) {
+  if (!rules.length) return null;
+  return <section className="rule-evidence">
+    <h3>Constraint evidence</h3>
+    <ul>{rules.map((rule) => <li key={rule.constraint_id}>
+      <strong>{rule.type.replaceAll('_', ' ')} · {rule.severity}</strong>
+      <div>{ruleParameters(rule.parameters, lookup)}{rule.severity === 'soft' && ` · weight ${rule.weight}`}</div>
+      <RuleSource rule={rule} status={evidence?.[rule.constraint_id]} />
+    </li>)}</ul>
+  </section>;
+}
+
+function VerificationEvidence({ result, rules = [], evidence, lookup }) {
+  const byId = new Map(rules.map((rule) => [rule.constraint_id, rule]));
+  const hardCount = result.violations.filter((violation) => violation.severity === 'hard').length;
+  const compliance = result.compliance;
+  return <div className={`verification ${result.status}`}>
+    <strong>Verification: {result.status}</strong>
+    <span>{hardCount} hard · {result.violations.length - hardCount} soft findings · penalty {displayNumber(result.soft_penalty)}</span>
+    <small className="compliance-score">{compliance
+      ? `Lesson compliance: ${compliance.percentage}% · ${compliance.compliant_lessons} of ${compliance.required_lessons} required lessons scheduled once without a hard violation`
+      : 'Lesson compliance: unavailable'}</small>
+    {(result.notes || []).map((note) => <small key={note}>{note}</small>)}
+    {result.violations.length > 0 && <ul>{result.violations.map((violation, index) => {
+      const rule = byId.get(violation.constraint_id);
+      return <li key={index}>
+        <strong>{violation.severity} · {violation.message}</strong>
+        {rule && <RuleSource rule={rule} status={evidence?.[rule.constraint_id]} />}
+        {(violation.lessons || []).map((lesson, lessonIndex) => {
+          const req = lookup.requirements[lesson.requirement_id];
+          return <small key={lessonIndex}>
+            {req ? `${lookup.classes[req.class_id]} · ${lookup.subjects[req.subject_id]}` : lesson.requirement_id}
+            {' · '}{slotLabel(lesson.slot_id, lookup)}{' · '}{lookup.rooms[lesson.room_id] || lesson.room_id}
+          </small>;
+        })}
+      </li>;
+    })}</ul>}
+  </div>;
 }
 
 function ModelUsage({ model, lastAttempt, runtimeWarning, cooldown }) {
@@ -214,6 +282,7 @@ function Comparison({ session, catalog, busy }) {
   const result = loaded?.session === session ? loaded.result : null;
   const report = result?.report;
   const rows = comparisonRows(catalog, session, result);
+  const showExtractionF1 = rows.some((row) => Number.isFinite(row.extraction_constraints?.f1));
   const confirmedCount = Object.values(session.models || {}).filter((model) => model.snapshot).length;
   const comparisonNotes = (report?.notes || []).filter((note) => confirmedCount >= 2 || !note.startsWith('Runs use different confirmed snapshots.'));
   if (confirmedCount < 2) comparisonNotes.unshift('Confirm at least two model drafts before comparing their snapshots.');
@@ -223,5 +292,33 @@ function Comparison({ session, catalog, busy }) {
     refreshPending.current = true;
     setRevision((value) => value + 1);
   }
-  return <section className="panel compare-panel"><div className="solution-heading"><div><span className="step">03</span><div><h2>Model comparison</h2><p>Extraction evidence, corrections, validity, and timings by model.</p></div></div><button className="button secondary" disabled={busy || loading} onClick={refresh}>{loading ? 'Loading comparison…' : 'Refresh comparison'}</button></div>{error && <p className="error-text" role="alert">{error}</p>}{report && <div className="privacy-note"><span>i</span><p>{comparisonNotes.join(' ')}</p></div>}<div className="table-wrap"><table><thead><tr><th>Model</th><th>Corrections</th><th>Hard violations</th><th>Soft penalty</th><th>Extraction F1</th><th>Verify</th><th>Total ms</th></tr></thead><tbody>{rows.map((row) => <tr key={row.model_id}><td>{row.label} <span className={`status-chip ${row.status.toLowerCase()}`}>{row.status}</span>{row.failure && <small className="model-failure">{row.failure.message}</small>}</td><td>{row.edit_count ?? '—'}</td><td>{row.hard_violation_count ?? '—'}</td><td>{row.soft_penalty ?? '—'}</td><td>{Number.isFinite(row.extraction_constraints?.f1) ? row.extraction_constraints.f1.toFixed(2) : 'Unavailable'}</td><td>{row.verification_status || '—'}</td><td>{row.total_duration_ms ?? '—'}</td></tr>)}{rows.length === 0 && <tr><td colSpan="7" className="empty-cell">Extract model drafts to begin comparison.</td></tr>}</tbody></table></div></section>;
+  return <section className="panel compare-panel">
+    <div className="solution-heading">
+      <div><span className="step">03</span><div><h2>Model comparison</h2><p>Corrections, validity, and timings by model.</p></div></div>
+      <button className="button secondary" disabled={busy || loading} onClick={refresh}>{loading ? 'Loading comparison…' : 'Refresh comparison'}</button>
+    </div>
+    {error && <p className="error-text" role="alert">{error}</p>}
+    {report && <div className="privacy-note"><span>i</span><p>{comparisonNotes.join(' ')}</p></div>}
+    <div className="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Model</th><th>Corrections</th><th>Hard violations</th><th>Soft penalty</th>
+          {showExtractionF1 && <th>Extraction F1</th>}
+          <th>Verify</th><th>Total ms</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((row) => <tr key={row.model_id}>
+            <td>{row.label} <span className={`status-chip ${row.status.toLowerCase()}`}>{row.status}</span>{row.failure && <small className="model-failure">{row.failure.message}</small>}</td>
+            <td>{row.edit_count ?? '—'}</td>
+            <td>{row.hard_violation_count ?? '—'}</td>
+            <td>{row.soft_penalty ?? '—'}</td>
+            {showExtractionF1 && <td>{Number.isFinite(row.extraction_constraints?.f1) ? row.extraction_constraints.f1.toFixed(2) : '—'}</td>}
+            <td>{row.verification_status || '—'}</td>
+            <td>{row.total_duration_ms ?? '—'}</td>
+          </tr>)}
+          {rows.length === 0 && <tr><td colSpan={6} className="empty-cell">Extract model drafts to begin comparison.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </section>;
 }
