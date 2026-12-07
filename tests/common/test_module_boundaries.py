@@ -8,6 +8,7 @@ from pathlib import Path
 ALLOWED_DEPENDENCIES = {
     "deployment": {"deployment", "application", "common", "ai_integration", "mathematical_verification"},
     "common": {"common"},
+    "benchmark": {"benchmark", "common"},
     "problem_management": {"common", "problem_management"},
     "ai_integration": {"common", "ai_integration"},
     "mathematical_verification": {"common", "mathematical_verification"},
@@ -20,6 +21,7 @@ ALLOWED_DEPENDENCIES = {
     "application": {
         "application",
         "ai_integration",
+        "benchmark",
         "common",
         "mathematical_verification",
         "problem_management",
@@ -39,8 +41,6 @@ class ModuleBoundaryTests(unittest.TestCase):
         for path in source_root.rglob("*.py"):
             relative_path = path.relative_to(source_root)
             module_name = relative_path.parts[0]
-            if module_name == "benchmark":
-                continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):

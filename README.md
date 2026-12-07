@@ -1,10 +1,10 @@
 # TAIP
 
-Python project for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. It includes the structural TAIP modules and a Lab 06 mock application with a FastAPI backend and React client.
+Python project for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. The FastAPI backend and React client extract, review, generate, and independently verify school timetables.
 
 ## Scope
 
-The original Lab 04 work defines class, attribute, method-signature, and relationship declarations for the five TAIP modules. Lab 06 adds a local mock-backed workflow application; real provider APIs and timetable optimization remain future work.
+The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenRouter. The Windows launcher configures the protected local HTTPS profile.
 
 ## Requirements
 
@@ -71,9 +71,7 @@ Install Docker Desktop with Compose, then run from the repository root:
 docker compose up --build
 ```
 
-Open `http://localhost:8080` for the React app and `http://localhost:8000/docs` for the API. The `web` container serves the built React app and proxies `/api` to FastAPI. Stop the services with `Ctrl+C`; use `docker compose down` to remove the stopped containers and network.
-
-The regular Docker workflow does not need the Camunda demo files in `tests/camunda_demo/`; the Docker build excludes them. They remain only for the optional Camunda integration experiment and are not part of this app's startup path.
+Open `http://localhost:8081` for the React app and `http://localhost:8000/docs` for the API. The `web` container serves the built React app and proxies `/api` to FastAPI. Stop the services with `Ctrl+C`; use `docker compose down` to remove the stopped containers and network.
 
 ### Architecture and monitoring
 
@@ -85,11 +83,12 @@ The canonical endpoint contracts are available in OpenAPI at `/docs`: `POST /api
 
 - [Architecture and module ownership](docs/ARCHITECTURE.md)
 - [Contribution rules](CONTRIBUTING.md)
+- [Constraint evidence and timetable benchmark pilot](docs/TIMETABLE_PILOT.md)
 
 
 ## Future work
 
-Real AI provider SDKs, a production timetable optimizer, durable storage, authentication, and deployment remain future work. The application currently has mock extraction and solving providers, temporary anonymous sessions, and decorator-based monitoring for verification.
+A dedicated timetable optimizer, durable storage for application sessions, and a broader evaluation dataset remain future work.
 
 ## AI disclosure
 

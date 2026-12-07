@@ -66,6 +66,9 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         for action in ("confirm", "solve", "verify"):
             result = await self.client.post(f"/api/sessions/{session_id}/models/{MOCK_MODEL_IDS[0]}/{action}")
             self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["verification"]["compliance"], {
+            "compliant_lessons": 2, "required_lessons": 2, "percentage": 100.0,
+        })
         summary = (await self.client.get(f"/api/sessions/{session_id}/compare")).json()
         self.assertEqual(len(summary["models"]), 3)
         model_a = next(row for row in summary["models"] if row["model_id"] == MOCK_MODEL_IDS[0])

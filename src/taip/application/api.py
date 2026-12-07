@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from taip.ai_integration.errors import AIProviderError, AIResponseError
 from taip.ai_integration.response_codec import decode_timetable_data
+from taip.application.evidence import constraint_evidence
 from taip.application.session_guard import SessionOperationGuard
 from taip.application.workflow import (
     WorkflowService,
@@ -63,7 +64,7 @@ def _json(value: Any) -> Any:
     return value
 
 
-def _workspace_json(workspace: ModelWorkspace) -> dict[str, Any]:
+def _workspace_json(workspace: ModelWorkspace, prompt: str) -> dict[str, Any]:
     """Project current state without multiplying immutable history into every GET."""
     history_kinds = ("snapshots", "solutions", "verifications", "attempts")
     public = {
@@ -78,6 +79,10 @@ def _workspace_json(workspace: ModelWorkspace) -> dict[str, Any]:
     }
     public["attempts"] = _json(workspace.attempts[-5:])
     public["history_counts"] = {kind: len(getattr(workspace, kind)) for kind in history_kinds}
+    current = workspace.snapshot or workspace.draft
+    public["constraint_evidence"] = constraint_evidence(
+        prompt, current.data, workspace.proposal.data if workspace.proposal else None,
+    ) if current else {}
     return public
 
 
@@ -158,7 +163,8 @@ def create_app(
             raise HTTPException(400, str(error)) from error
 
     def mutate(action, session_id: str, model_id: str, session_view: bool, *args):
-        workspace = run(workflow._workspace, get_session(session_id), model_id)
+        session = get_session(session_id)
+        workspace = run(workflow._workspace, session, model_id)
         previous_failure = workspace.failure
         try:
             workspace = run(action, session_id, model_id, *args)
@@ -174,7 +180,7 @@ def create_app(
                 # validation and prevents arbitrary exception text escaping.
                 raise HTTPException(500, "Internal server error.") from None
             raise
-        return _session_json(get_session(session_id)) if session_view else _workspace_json(workspace)
+        return _session_json(get_session(session_id)) if session_view else _workspace_json(workspace, session.problem.prompt)
 
     @app.get("/api/health")
     def health():
@@ -311,7 +317,10 @@ def _session_json(session) -> dict[str, Any]:
         }},
         "created_at": session.created_at.isoformat(),
         "last_accessed_at": session.last_accessed_at.isoformat(),
-        "models": {model_id: _workspace_json(workspace) for model_id, workspace in session.models.items()},
+        "models": {
+            model_id: _workspace_json(workspace, session.problem.prompt)
+            for model_id, workspace in session.models.items()
+        },
     }
 
 

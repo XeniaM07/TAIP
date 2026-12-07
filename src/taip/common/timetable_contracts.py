@@ -256,6 +256,15 @@ class VerificationStatus(str, Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class TimetableCompliance:
+    """Coverage of required occurrences without mandatory violations."""
+
+    compliant_lessons: int
+    required_lessons: int
+    percentage: float
+
+
+@dataclass(frozen=True, slots=True)
 class TimetableVerificationResult:
     solution_id: str
     snapshot_id: str
@@ -263,6 +272,7 @@ class TimetableVerificationResult:
     violations: tuple[ConstraintViolation, ...] = ()
     soft_penalty: int | None = None
     notes: tuple[str, ...] = ()
+    compliance: TimetableCompliance | None = None
 
 
 @dataclass(frozen=True, slots=True)
