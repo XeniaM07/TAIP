@@ -15,8 +15,7 @@ def provider_environment():
         "GEMINI_MODEL": "gemini/vendor-model-v1",
         "GROQ_API_KEY": "fake-groq-secret",
         "GROQ_MODEL": "vendor/exact-model:free",
-        "OPENROUTER_API_KEY": "fake-openrouter-secret",
-        "OPENROUTER_MODEL": "vendor/another-model-v2",
+        "QWEN_MODEL": "qwen/qwen3.8-27b",
     }
 
 
@@ -60,7 +59,7 @@ class ProviderConfigurationTests(unittest.TestCase):
         self.assertEqual(config.max_response_bytes, 1048576)
         self.assertIs(config.use_json_schema, False)
         self.assertEqual(self.config.ProviderKind.GROQ.value, "groq")
-        self.assertEqual(self.config.ProviderKind.OPENROUTER.value, "openrouter")
+        self.assertEqual(self.config.ProviderKind.OPENAI.value, "openai")
 
     def test_config_is_immutable_and_has_no_instance_dictionary(self):
         config = self.make_config()
@@ -136,19 +135,19 @@ class ProviderConfigurationTests(unittest.TestCase):
         before = dict(environment)
         configs = self.config.load_provider_configs(environment)
         self.assertIsInstance(configs, tuple)
-        self.assertEqual(tuple(config.model_id for config in configs), ("gemini", "groq", "openrouter"))
+        self.assertEqual(tuple(config.model_id for config in configs), ("gemini", "groq", "qwen"))
         self.assertEqual(tuple(config.provider for config in configs), (
             self.config.ProviderKind.GEMINI,
             self.config.ProviderKind.GROQ,
-            self.config.ProviderKind.OPENROUTER,
+            self.config.ProviderKind.GROQ,
         ))
         self.assertEqual(tuple(config.api_model_id for config in configs), (
-            "gemini/vendor-model-v1", "vendor/exact-model:free", "vendor/another-model-v2",
+            "gemini/vendor-model-v1", "vendor/exact-model:free", "qwen/qwen3.8-27b",
         ))
         self.assertEqual(tuple(config.api_key for config in configs), (
-            "fake-gemini-secret", "fake-groq-secret", "fake-openrouter-secret",
+            "fake-gemini-secret", "fake-groq-secret", "fake-groq-secret",
         ))
-        self.assertTrue(all(config.use_json_schema is False for config in configs))
+        self.assertEqual(tuple(config.use_json_schema for config in configs), (False, False, True))
         self.assertEqual(environment, before)
 
     def test_loader_reports_missing_or_invalid_required_variables_safely(self):
@@ -163,7 +162,7 @@ class ProviderConfigurationTests(unittest.TestCase):
                     with self.assertRaises(self.error) as caught:
                         self.config.load_provider_configs(environment)
                     self.assertEqual(caught.exception.field, field)
-                    for secret in ("fake-gemini-secret", "fake-groq-secret", "fake-openrouter-secret"):
+                    for secret in ("fake-gemini-secret", "fake-groq-secret", "fake-openai-secret"):
                         self.assertNotIn(secret, str(caught.exception))
                         self.assertNotIn(secret, repr(caught.exception))
         with self.assertRaises(self.error):
@@ -177,7 +176,7 @@ class ProviderConfigurationTests(unittest.TestCase):
             "TAIP_AI_MAX_RESPONSE_BYTES": "4096",
             "GEMINI_JSON_SCHEMA": "true",
             "GROQ_JSON_SCHEMA": "false",
-            "OPENROUTER_JSON_SCHEMA": "true",
+            "QWEN_JSON_SCHEMA": "true",
             "UNRELATED_PROVIDER_API_KEY": "ignored-fake-secret",
         }
         before = dict(environment)
@@ -206,8 +205,22 @@ class ProviderConfigurationTests(unittest.TestCase):
                     self.assertNotIn("fake-secret", str(caught.exception))
                     self.assertIsNone(caught.exception.__cause__)
 
+    def test_model_specific_schema_defaults_allow_explicit_overrides(self):
+        for groq_model in ("openai/gpt-oss-20b", "openai/gpt-oss-120b"):
+            with self.subTest(groq_model=groq_model):
+                environment = provider_environment() | {"GROQ_MODEL": groq_model}
+                gemini, groq, qwen = self.config.load_provider_configs(environment)
+                self.assertFalse(gemini.use_json_schema)
+                self.assertTrue(groq.use_json_schema)
+                self.assertTrue(qwen.use_json_schema)
+                _, groq, qwen = self.config.load_provider_configs(environment | {
+                    "GROQ_JSON_SCHEMA": "false", "QWEN_JSON_SCHEMA": "false",
+                })
+                self.assertFalse(groq.use_json_schema)
+                self.assertFalse(qwen.use_json_schema)
+
     def test_loader_schema_flags_accept_only_lowercase_true_or_false(self):
-        for field in ("GEMINI_JSON_SCHEMA", "GROQ_JSON_SCHEMA", "OPENROUTER_JSON_SCHEMA"):
+        for field in ("GEMINI_JSON_SCHEMA", "GROQ_JSON_SCHEMA", "QWEN_JSON_SCHEMA"):
             for value in ("TRUE", "False", " true", "false ", "1", "0", "", True, False):
                 with self.subTest(field=field, value=value):
                     with self.assertRaises(self.error) as caught:
@@ -223,6 +236,52 @@ class ProviderConfigurationTests(unittest.TestCase):
                 self.config.load_provider_configs({})
         self.assertEqual(first[0].api_model_id, "gemini/vendor-model-v1")
         self.assertEqual(second[0].api_model_id, "changed-at-call-time")
+
+    def test_third_model_and_groq_share_the_tightest_configured_caps(self):
+        old_controls = {
+            "OPENROUTER_REQUESTS_PER_MINUTE": "2", "OPENROUTER_REQUESTS_PER_DAY": "10",
+            "OPENROUTER_TOKENS_PER_MINUTE": "4000", "OPENROUTER_MAX_CONCURRENT": "1",
+            "OPENROUTER_WARNING_FRACTION": "0.5",
+        }
+        env = provider_environment() | old_controls | {
+            "OPENAI_REQUESTS_PER_DAY": "4", "GROQ_REQUESTS_PER_MINUTE": "1", "QWEN_TOKENS_PER_MINUTE": "3500",
+        }
+        _, groq, qwen = self.config.load_provider_configs(env)
+        self.assertEqual(qwen.rate_limits, self.config.RateLimitPolicy(1, 4, 3500, 1, 0.5))
+        self.assertEqual(groq.rate_limits, qwen.rate_limits)
+        self.assertEqual(self.config.provider_quota_key(groq), self.config.provider_quota_key(qwen))
+        with self.assertRaises(self.error) as caught:
+            self.config.load_provider_configs(provider_environment() | {"OPENROUTER_TOKENS_PER_MINUTE": "0"})
+        self.assertEqual(caught.exception.field, "OPENROUTER_TOKENS_PER_MINUTE")
+
+    def test_looser_quota_needs_both_slots_and_retains_legacy_override_precedence(self):
+        for settings, expected in (
+            ({"OPENAI_REQUESTS_PER_DAY": "500"}, 100),
+            ({"GROQ_REQUESTS_PER_DAY": "500"}, 100),
+            ({"GROQ_REQUESTS_PER_DAY": "500", "OPENAI_REQUESTS_PER_DAY": "400",
+              "OPENROUTER_REQUESTS_PER_DAY": "2"}, 400),
+            ({"GROQ_REQUESTS_PER_DAY": "500", "QWEN_REQUESTS_PER_DAY": "300",
+              "OPENAI_REQUESTS_PER_DAY": "400"}, 300),
+        ):
+            with self.subTest(settings=settings):
+                _, groq, qwen = self.config.load_provider_configs(provider_environment() | settings)
+                self.assertEqual(groq.rate_limits.requests_per_day, expected)
+                self.assertEqual(qwen.rate_limits, groq.rate_limits)
+
+    def test_legacy_secrets_and_model_do_not_substitute_for_groq_credentials_or_qwen_model(self):
+        env = provider_environment() | {
+            "OPENAI_API_KEY": "old-openai", "OPENROUTER_API_KEY": "old-router",
+            "OPENAI_MODEL": "old-model", "OPENROUTER_MODEL": "old-router-model",
+        }
+        for field in ("GROQ_API_KEY", "QWEN_MODEL"):
+            with self.assertRaises(self.error) as caught:
+                self.config.load_provider_configs({key: value for key, value in env.items() if key != field})
+            self.assertEqual(caught.exception.field, field)
+
+    def test_qwen_slot_cannot_duplicate_the_other_groq_model(self):
+        with self.assertRaises(self.error) as caught:
+            self.config.load_provider_configs(provider_environment() | {"GROQ_MODEL": "qwen/qwen3.8-27b"})
+        self.assertEqual(caught.exception.field, "QWEN_MODEL")
 
     def test_import_does_not_read_environment(self):
         name = "taip.ai_integration._config_import_test"

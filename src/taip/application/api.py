@@ -133,7 +133,7 @@ def create_app(
     workflow = service or build_default_service()
     if workflow.benchmark_factory is None:
         workflow.benchmark_factory = _default_benchmark_factory
-    app = FastAPI(title="TAIP", version="0.1.0", description="Mockable end-to-end timetable workflow API")
+    app = FastAPI(title="TrustTable", version="0.1.0", description="Mockable end-to-end timetable workflow API")
     app.state.workflow = workflow
     if runtime_info is None:
         from taip.application.runtime import runtime_info_for_service

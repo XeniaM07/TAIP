@@ -55,6 +55,8 @@ _MESSAGES = {
     "permission_denied": "The configured AI model is not available to this account.",
     "model_unavailable": "The configured AI model is unavailable.",
     "quota_exceeded": "The AI provider account quota is exhausted.",
+    "credit_balance_exhausted": "The OpenAI API account has no prepaid credits remaining.",
+    "spend_limit_exceeded": "The OpenAI API spend limit has been reached.",
     "request_budget_exceeded": "The request exceeds the configured AI token budget.",
     "invalid_json": "The AI response is not valid JSON.",
     "invalid_schema": "The AI response does not match the required schema.",

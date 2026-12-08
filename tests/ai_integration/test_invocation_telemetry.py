@@ -27,8 +27,6 @@ def with_usage(kind, raw='{"data":{}}', finish=None):
             "completion_tokens_details": {"reasoning_tokens": 5},
             "prompt_tokens_details": {"cached_tokens": 10},
         }
-        if kind is ProviderKind.OPENROUTER:
-            envelope["usage"]["cost"] = 0.000021
     return envelope
 
 
@@ -48,7 +46,7 @@ class InvocationTelemetryTests(unittest.TestCase):
         self.assertEqual(usage.total_tokens, 135)
         self.assertEqual(usage.reasoning_tokens, 5)
         self.assertEqual(usage.cached_input_tokens, 10)
-        self.assertEqual(usage.cost_usd, 0.000021 if kind is ProviderKind.OPENROUTER else None)
+        self.assertIsNone(usage.cost_usd)
 
     def test_both_operations_record_the_actual_requested_generation_parameters(self):
         for kind in ProviderKind:
@@ -58,7 +56,7 @@ class InvocationTelemetryTests(unittest.TestCase):
             for record in records:
                 self.assertTrue(hasattr(record, "generation_parameters"), "Generation settings must be observed")
                 settings = record.generation_parameters
-                self.assertEqual(settings.temperature, 0.25)
+                self.assertEqual(settings.temperature, None if kind is ProviderKind.OPENAI else 0.25)
                 self.assertEqual(settings.max_output_tokens, 2048)
                 self.assertIs(settings.use_json_schema, True)
 
@@ -103,7 +101,7 @@ class InvocationTelemetryTests(unittest.TestCase):
         self.assertIsNone(records[0].usage)
 
     def test_optional_metadata_is_in_safe_logs_and_json_demo_reports(self):
-        kind = ProviderKind.OPENROUTER
+        kind = ProviderKind.OPENAI
         provider, records = self.provider(kind, with_usage(kind))
         with self.assertLogs("taip.ai_integration.monitoring", level=logging.INFO) as captured:
             provider.extract(OriginalProblem("p", "private source"))
@@ -121,7 +119,7 @@ class InvocationTelemetryTests(unittest.TestCase):
             with_usage(kind, SOLUTION_RESPONSE),
         ))
         self.assertEqual(report["models"][0]["status"], "completed")
-        self.assertEqual(report["invocations"][0]["usage"]["cost_usd"], 0.000021)
+        self.assertIsNone(report["invocations"][0]["usage"]["cost_usd"])
         self.assertEqual(report["invocations"][0]["generation_parameters"]["max_output_tokens"], 8192)
         self.assertNotIn("fake-private-key", json.dumps(report))
         json.dumps(report, allow_nan=False)

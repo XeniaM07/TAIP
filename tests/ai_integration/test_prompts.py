@@ -202,6 +202,22 @@ class PromptBuilderTests(unittest.TestCase):
         self.assertEqual(solution.assignments[0].occurrence, 0)
         self.assertEqual(solution.assignments[0].requirement_id, "req-1")
 
+    def test_universal_room_and_gap_rules_are_instructed_in_both_schema_modes(self):
+        source = ("All Biology lessons must use the science lab. "
+                  "All classes prefer no free period between lessons.")
+        for include_schema in (False, True):
+            with self.subTest(include_schema=include_schema):
+                messages = self.prompts.build_extraction_prompt(OriginalProblem("p", source), include_schema=include_schema)
+                self.assertEqual(json.loads(messages.user), {"prompt": source})
+                self.assertIn("room_feature_required separately for each matching requirement", messages.system)
+                self.assertIn("same feature in rooms[].features", messages.system)
+                self.assertIn("otherwise report it in unsupported_requirements", messages.system)
+                self.assertIn("minimize_class_gaps (class_id null for all classes)", messages.system)
+                self.assertIn("hard or soft severity", messages.system)
+                self.assertIn("classes[].student_count", messages.system)
+                self.assertIn("rooms[].capacity", messages.system)
+                self.assertIn("Never turn a seat count into a room feature", messages.system)
+
     def test_message_pair_is_immutable_and_slotted(self):
         messages = self.prompts.build_extraction_prompt(OriginalProblem("p", "Text."))
 

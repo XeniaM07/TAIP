@@ -1,10 +1,10 @@
-# TAIP
+# TrustTable
 
-Python project for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. The FastAPI backend and React client extract, review, generate, and independently verify school timetables.
+TrustTable is a school timetable studio built for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. The FastAPI backend and React client extract, review, generate, and independently verify school timetables.
 
 ## Scope
 
-The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenRouter. The Windows launcher configures the protected local HTTPS profile.
+The application starts with mock models by default. Live deployments offer three independent timetable workspaces: Gemini, GPT-OSS on Groq, and Qwen on Groq. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ src/taip/
   benchmark/                  Independent evaluation (Template Method, Observer)
   orchestration/              Execution workflow (Facade, State)
   application/                FastAPI workflow and expiring in-memory sessions
-frontend/                     Minimal React client
+frontend/                     React timetable studio
 docs/                         Module boundaries and collaboration rules
 tests/                        Structural contract tests
 ```
@@ -61,7 +61,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. API docs are at `http://127.0.0.1:8000/docs`. The workflow is create session → extract draft → edit/save → confirm → solve → verify; the comparison panel summarizes all three independent model workspaces. The JSON editor lets you change timetable entities and constraints. The mock extractor intentionally returns a small sample timetable for any prompt; it does not interpret natural language. Replace `MockProviderFactory` with implementations of `AIProviderPort` to connect real extractors and solvers without changing the HTTP contract. The verifier is injected through `VerificationPort`.
+Open `http://localhost:5173` for the studio and `http://127.0.0.1:8000/docs` for the API. The studio opens on a labeled example week. Filter by class, switch between the calendar and list, or select a lesson to inspect its teacher, room and verification findings. The calendar uses the times supplied for each day. For periods with no times, you can enter a bell schedule for this browser.
+
+Choose **New session** to create a session. In mock mode, use the prefilled prompt to extract the demonstration timetable with explicit clock times. A custom prompt starts with an empty draft for manual data entry. Under **Extracted data**, select **Time slots** to change the bell times for a day or **Rules** to add and edit constraints. Save the draft, confirm it, generate a timetable and run verification. **Rules & verification** shows the rules and affected lessons. **Compare models** summarizes the independent model workspaces.
 
 ### Run with Docker
 
@@ -72,6 +74,12 @@ docker compose up --build
 ```
 
 Open `http://localhost:8081` for the React app and `http://localhost:8000/docs` for the API. The `web` container serves the built React app and proxies `/api` to FastAPI. Stop the services with `Ctrl+C`; use `docker compose down` to remove the stopped containers and network.
+
+For live Docker runs, copy [the provider configuration example](deployment/providers.env.example) outside the checkout. Set each key file path to an absolute path on the Docker host. Start the local stack with `docker compose --env-file <private-provider-env> -f compose.yaml -f compose.local.ai.yaml up --build`. The protected stack uses `compose.public.yaml` and `compose.public.ai.yaml`, with the private `public.env` loaded before the provider environment file.
+
+The Windows launcher reads `keys` (or `keys.txt`) on the Desktop. Supply `GEMINI_API_KEY` and `GROQ_API_KEY` for live mode. GPT-OSS and Qwen share the Groq credential and account limits. Each keeps its own draft, solution and verification result. Qwen defaults to `qwen/qwen3.8-27b`. Set `QWEN_MODEL` to override it.
+
+Existing Desktop files with Gemini and Groq credentials work as they are. In the private `providers.env`, `QWEN_` quota settings override the former `OPENAI_` and `OPENROUTER_` settings for the third workspace. The shared Groq account uses the tighter of the GPT-OSS and Qwen limits. If this changes a custom limit already recorded in Redis, new requests can be rejected until the old accounting state expires. Keep the recorded usage during that transition.
 
 ### Architecture and monitoring
 

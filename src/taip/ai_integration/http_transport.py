@@ -75,6 +75,45 @@ def _decode_envelope(content: bytes) -> dict[str, object]:
     return result
 
 
+def _read_bounded_envelope(
+    response: httpx.Response, *, deadline: float, max_bytes: int,
+) -> dict[str, object]:
+    encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
+    if encoding != "identity":
+        raise AIProviderError("unsupported_encoding")
+    content = bytearray()
+    for chunk in response.iter_bytes():
+        if monotonic() >= deadline:
+            raise AIProviderError("timeout")
+        if len(content) + len(chunk) > max_bytes:
+            raise AIProviderError("response_too_large")
+        content.extend(chunk)
+    return _decode_envelope(bytes(content))
+
+
+def _response_error(response: httpx.Response, *, deadline: float, max_bytes: int) -> AIProviderError:
+    # OpenAI uses HTTP 429 for both throttling and exhausted account credit.
+    if response.status_code == 429 and response.request.url.host == "api.openai.com":
+        try:
+            envelope = _read_bounded_envelope(response, deadline=deadline, max_bytes=min(8192, max_bytes))
+        except (AIProviderError, httpx.RequestError):
+            pass
+        else:
+            error = envelope.get("error")
+            if isinstance(error, dict):
+                code = error.get("code")
+                if code == "credit_balance_exhausted":
+                    return AIProviderError("credit_balance_exhausted", status_code=429)
+                if code in ("organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+                            "api_key_spend_limit_exceeded"):
+                    return AIProviderError("spend_limit_exceeded", status_code=429)
+                if code in ("insufficient_quota", "billing_hard_limit_reached", "organization_usage_limit_exceeded") or error.get("type") == "insufficient_quota":
+                    return AIProviderError("quota_exceeded", status_code=429)
+    return provider_error_for_status(
+        response.status_code, retry_after_seconds=_retry_after(response.headers.get("Retry-After")),
+    )
+
+
 class HTTPJSONTransport:
     """Own one connection pool; never retry, redirect, or use ambient proxies.
 
@@ -113,25 +152,12 @@ class HTTPJSONTransport:
                 if monotonic() >= deadline:
                     raise AIProviderError("timeout")
                 if not 200 <= response.status_code <= 299:
-                    raise provider_error_for_status(
-                        response.status_code,
-                        retry_after_seconds=_retry_after(response.headers.get("Retry-After")),
-                    )
-                encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
-                if encoding != "identity":
-                    raise AIProviderError("unsupported_encoding")
-                content = bytearray()
-                for chunk in response.iter_bytes():
-                    if monotonic() >= deadline:
-                        raise AIProviderError("timeout")
-                    if len(content) + len(chunk) > max_response_bytes:
-                        raise AIProviderError("response_too_large")
-                    content.extend(chunk)
+                    raise _response_error(response, deadline=deadline, max_bytes=max_response_bytes)
+                return _read_bounded_envelope(response, deadline=deadline, max_bytes=max_response_bytes)
         except httpx.TimeoutException:
             raise AIProviderError("timeout") from None
         except httpx.RequestError:
             raise AIProviderError("network_error") from None
-        return _decode_envelope(bytes(content))
 
     def close(self) -> None:
         self._client.close()

@@ -1,0 +1,469 @@
+{
+  "data": {
+    "classes": [
+      {
+        "class_id": "9a",
+        "name": "9A",
+        "student_count": 28
+      },
+      {
+        "class_id": "9b",
+        "name": "9B",
+        "student_count": 24
+      },
+      {
+        "class_id": "10a",
+        "name": "10A",
+        "student_count": 20
+      }
+    ],
+    "subjects": [
+      {
+        "subject_id": "mat",
+        "name": "Mathematics"
+      },
+      {
+        "subject_id": "info",
+        "name": "Computer Science"
+      },
+      {
+        "subject_id": "fiz",
+        "name": "Physics"
+      }
+    ],
+    "teachers": [
+      {
+        "teacher_id": "ana",
+        "name": "Ana Popa",
+        "subject_ids": [
+          "mat"
+        ]
+      },
+      {
+        "teacher_id": "mihai",
+        "name": "Mihai Ionescu",
+        "subject_ids": [
+          "info"
+        ]
+      },
+      {
+        "teacher_id": "elena",
+        "name": "Elena Marin",
+        "subject_ids": [
+          "fiz"
+        ]
+      }
+    ],
+    "rooms": [
+      {
+        "room_id": "101",
+        "name": "Room 101",
+        "capacity": 30,
+        "features": []
+      },
+      {
+        "room_id": "lab-i",
+        "name": "Computer Lab",
+        "capacity": 30,
+        "features": [
+          "computers"
+        ]
+      },
+      {
+        "room_id": "lab-f",
+        "name": "Physics Lab",
+        "capacity": 32,
+        "features": [
+          "physics equipment"
+        ]
+      }
+    ],
+    "time_slots": [
+      {
+        "slot_id": "monday-1",
+        "day": "monday",
+        "period": 1,
+        "start_time": "08:00",
+        "end_time": "08:50"
+      },
+      {
+        "slot_id": "monday-2",
+        "day": "monday",
+        "period": 2,
+        "start_time": "09:00",
+        "end_time": "09:50"
+      },
+      {
+        "slot_id": "monday-3",
+        "day": "monday",
+        "period": 3,
+        "start_time": "10:10",
+        "end_time": "11:00"
+      },
+      {
+        "slot_id": "monday-4",
+        "day": "monday",
+        "period": 4,
+        "start_time": "11:10",
+        "end_time": "12:00"
+      },
+      {
+        "slot_id": "tuesday-1",
+        "day": "tuesday",
+        "period": 1,
+        "start_time": "08:00",
+        "end_time": "08:50"
+      },
+      {
+        "slot_id": "tuesday-2",
+        "day": "tuesday",
+        "period": 2,
+        "start_time": "09:00",
+        "end_time": "09:50"
+      },
+      {
+        "slot_id": "tuesday-3",
+        "day": "tuesday",
+        "period": 3,
+        "start_time": "10:10",
+        "end_time": "11:00"
+      },
+      {
+        "slot_id": "tuesday-4",
+        "day": "tuesday",
+        "period": 4,
+        "start_time": "11:10",
+        "end_time": "12:00"
+      },
+      {
+        "slot_id": "wednesday-1",
+        "day": "wednesday",
+        "period": 1,
+        "start_time": "08:00",
+        "end_time": "08:50"
+      },
+      {
+        "slot_id": "wednesday-2",
+        "day": "wednesday",
+        "period": 2,
+        "start_time": "09:00",
+        "end_time": "09:50"
+      },
+      {
+        "slot_id": "wednesday-3",
+        "day": "wednesday",
+        "period": 3,
+        "start_time": "10:10",
+        "end_time": "11:00"
+      },
+      {
+        "slot_id": "wednesday-4",
+        "day": "wednesday",
+        "period": 4,
+        "start_time": "11:10",
+        "end_time": "12:00"
+      },
+      {
+        "slot_id": "thursday-1",
+        "day": "thursday",
+        "period": 1,
+        "start_time": "08:00",
+        "end_time": "08:50"
+      },
+      {
+        "slot_id": "thursday-2",
+        "day": "thursday",
+        "period": 2,
+        "start_time": "09:00",
+        "end_time": "09:50"
+      },
+      {
+        "slot_id": "thursday-3",
+        "day": "thursday",
+        "period": 3,
+        "start_time": "10:10",
+        "end_time": "11:00"
+      },
+      {
+        "slot_id": "thursday-4",
+        "day": "thursday",
+        "period": 4,
+        "start_time": "11:10",
+        "end_time": "12:00"
+      },
+      {
+        "slot_id": "friday-1",
+        "day": "friday",
+        "period": 1,
+        "start_time": "08:00",
+        "end_time": "08:50"
+      },
+      {
+        "slot_id": "friday-2",
+        "day": "friday",
+        "period": 2,
+        "start_time": "09:00",
+        "end_time": "09:50"
+      },
+      {
+        "slot_id": "friday-3",
+        "day": "friday",
+        "period": 3,
+        "start_time": "10:10",
+        "end_time": "11:00"
+      },
+      {
+        "slot_id": "friday-4",
+        "day": "friday",
+        "period": 4,
+        "start_time": "11:10",
+        "end_time": "12:00"
+      }
+    ],
+    "requirements": [
+      {
+        "requirement_id": "9a-mat",
+        "class_id": "9a",
+        "subject_id": "mat",
+        "teacher_id": "ana",
+        "sessions_per_week": 3
+      },
+      {
+        "requirement_id": "9b-info",
+        "class_id": "9b",
+        "subject_id": "info",
+        "teacher_id": "mihai",
+        "sessions_per_week": 2
+      },
+      {
+        "requirement_id": "10a-fiz",
+        "class_id": "10a",
+        "subject_id": "fiz",
+        "teacher_id": "elena",
+        "sessions_per_week": 2
+      },
+      {
+        "requirement_id": "9b-mat",
+        "class_id": "9b",
+        "subject_id": "mat",
+        "teacher_id": "ana",
+        "sessions_per_week": 2
+      },
+      {
+        "requirement_id": "9b-fiz",
+        "class_id": "9b",
+        "subject_id": "fiz",
+        "teacher_id": "elena",
+        "sessions_per_week": 1
+      },
+      {
+        "requirement_id": "10a-info",
+        "class_id": "10a",
+        "subject_id": "info",
+        "teacher_id": "mihai",
+        "sessions_per_week": 2
+      },
+      {
+        "requirement_id": "10a-mat",
+        "class_id": "10a",
+        "subject_id": "mat",
+        "teacher_id": "ana",
+        "sessions_per_week": 1
+      },
+      {
+        "requirement_id": "9a-info",
+        "class_id": "9a",
+        "subject_id": "info",
+        "teacher_id": "mihai",
+        "sessions_per_week": 1
+      },
+      {
+        "requirement_id": "9a-fiz",
+        "class_id": "9a",
+        "subject_id": "fiz",
+        "teacher_id": "elena",
+        "sessions_per_week": 1
+      }
+    ],
+    "constraints": [
+      {
+        "constraint_id": "r1",
+        "type": "teacher_unavailable",
+        "severity": "hard",
+        "parameters": {
+          "teacher_id": "ana",
+          "slot_ids": [
+            "tuesday-1"
+          ]
+        },
+        "weight": 1,
+        "source_text": "Ana Popa is unavailable during the first period on Tuesday."
+      },
+      {
+        "constraint_id": "r2",
+        "type": "room_feature_required",
+        "severity": "hard",
+        "parameters": {
+          "requirement_id": "9a-info",
+          "feature": "computers"
+        },
+        "weight": 1,
+        "source_text": "Class 9A needs computers for Computer Science."
+      },
+      {
+        "constraint_id": "r3",
+        "type": "max_class_periods_per_day",
+        "severity": "hard",
+        "parameters": {
+          "class_id": "9b",
+          "maximum": 2
+        },
+        "weight": 1,
+        "source_text": "Class 9B can have at most two lessons per day."
+      },
+      {
+        "constraint_id": "r4",
+        "type": "teacher_preferred_slots",
+        "severity": "soft",
+        "parameters": {
+          "teacher_id": "mihai",
+          "slot_ids": [
+            "monday-1",
+            "monday-2",
+            "monday-3",
+            "tuesday-1",
+            "tuesday-2",
+            "tuesday-3",
+            "wednesday-1",
+            "wednesday-2",
+            "wednesday-3",
+            "thursday-1",
+            "thursday-2",
+            "thursday-3",
+            "friday-1",
+            "friday-2",
+            "friday-3"
+          ]
+        },
+        "weight": 1,
+        "source_text": "Mihai Ionescu prefers to teach during the first three periods of the day."
+      }
+    ]
+  },
+  "solution": {
+    "solution_id": "example-timetable",
+    "snapshot_id": "example-v1",
+    "model_id": "example",
+    "assignments": [
+      {
+        "requirement_id": "9a-mat",
+        "occurrence": 0,
+        "slot_id": "monday-1",
+        "room_id": "101"
+      },
+      {
+        "requirement_id": "9b-info",
+        "occurrence": 0,
+        "slot_id": "monday-2",
+        "room_id": "lab-i"
+      },
+      {
+        "requirement_id": "10a-fiz",
+        "occurrence": 0,
+        "slot_id": "monday-3",
+        "room_id": "lab-f"
+      },
+      {
+        "requirement_id": "9b-mat",
+        "occurrence": 0,
+        "slot_id": "monday-4",
+        "room_id": "101"
+      },
+      {
+        "requirement_id": "9b-fiz",
+        "occurrence": 0,
+        "slot_id": "tuesday-1",
+        "room_id": "lab-f"
+      },
+      {
+        "requirement_id": "9a-mat",
+        "occurrence": 1,
+        "slot_id": "tuesday-2",
+        "room_id": "101"
+      },
+      {
+        "requirement_id": "10a-info",
+        "occurrence": 0,
+        "slot_id": "tuesday-3",
+        "room_id": "lab-i"
+      },
+      {
+        "requirement_id": "10a-mat",
+        "occurrence": 0,
+        "slot_id": "wednesday-2",
+        "room_id": "101"
+      },
+      {
+        "requirement_id": "9b-info",
+        "occurrence": 1,
+        "slot_id": "wednesday-3",
+        "room_id": "lab-i"
+      },
+      {
+        "requirement_id": "9b-mat",
+        "occurrence": 1,
+        "slot_id": "thursday-1",
+        "room_id": "101"
+      },
+      {
+        "requirement_id": "9a-info",
+        "occurrence": 0,
+        "slot_id": "thursday-2",
+        "room_id": "lab-i"
+      },
+      {
+        "requirement_id": "10a-fiz",
+        "occurrence": 1,
+        "slot_id": "thursday-3",
+        "room_id": "lab-f"
+      },
+      {
+        "requirement_id": "9a-fiz",
+        "occurrence": 0,
+        "slot_id": "thursday-4",
+        "room_id": "lab-f"
+      },
+      {
+        "requirement_id": "10a-info",
+        "occurrence": 1,
+        "slot_id": "friday-1",
+        "room_id": "lab-i"
+      },
+      {
+        "requirement_id": "9a-mat",
+        "occurrence": 2,
+        "slot_id": "friday-2",
+        "room_id": "101"
+      }
+    ]
+  },
+  "verification": {
+    "solution_id": "example-timetable",
+    "snapshot_id": "example-v1",
+    "status": "verified",
+    "violations": [],
+    "soft_penalty": 0,
+    "notes": [],
+    "compliance": {
+      "compliant_lessons": 15,
+      "required_lessons": 15,
+      "percentage": 100.0
+    }
+  },
+  "evidence": {
+    "r1": "matched",
+    "r2": "matched",
+    "r3": "matched",
+    "r4": "matched"
+  }
+}

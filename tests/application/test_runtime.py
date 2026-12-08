@@ -34,9 +34,9 @@ class RuntimeCompositionTests(unittest.TestCase):
 
     def configs(self):
         return tuple(ProviderConfig(
-            model_id="logical-" + kind.value, provider=kind,
-            api_model_id="vendor/exact-" + kind.value, api_key="fake-private-" + kind.value,
-        ) for kind in ProviderKind)
+            model_id="logical-" + alias, provider=kind, api_model_id="vendor/exact-" + alias,
+            api_key="fake-private-" + kind.value,
+        ) for alias, kind in (("gemini", ProviderKind.GEMINI), ("groq", ProviderKind.GROQ), ("qwen", ProviderKind.GROQ)))
 
     def test_mock_is_explicit_default_and_has_demo_without_network_resources(self):
         with patch.object(self.module, "HTTPJSONTransport", side_effect=AssertionError("No mock HTTP pool")):
@@ -48,6 +48,7 @@ class RuntimeCompositionTests(unittest.TestCase):
                 self.assertEqual([item["model_id"] for item in catalog["models"]], list(MOCK_MODEL_IDS))
                 self.assertTrue(all(item["limits"] is None and item["quota"] is None for item in catalog["models"]))
                 self.assertEqual(set(runtime.workflow.create_session("demo").models), set(MOCK_MODEL_IDS))
+                self.assertEqual([model["label"] for model in catalog["models"]], ["Gemini", "GPT-OSS 120B · Groq", "Qwen 3.8 27B · Groq"])
             finally:
                 runtime.close()
 
@@ -59,7 +60,8 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertEqual(catalog["mode"], "live")
             self.assertIsNone(catalog["demo_prompt"])
             self.assertEqual(set(catalog), {"mode", "models", "demo_prompt"})
-            self.assertEqual([item["model_id"] for item in catalog["models"]], ["logical-gemini", "logical-groq", "logical-openrouter"])
+            self.assertEqual([item["model_id"] for item in catalog["models"]], ["logical-gemini", "logical-groq", "logical-qwen"])
+            self.assertEqual(catalog["models"][2]["label"], "Groq · vendor/exact-qwen")
             item = catalog["models"][0]
             self.assertEqual(set(item), {"model_id", "label", "provider", "requested_model_id", "limits", "quota", "warnings"})
             self.assertEqual(item["requested_model_id"], "vendor/exact-gemini")
@@ -68,7 +70,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertNotIn("fake-private", json.dumps(catalog))
             self.assertNotIn("quota_key", json.dumps(catalog))
             self.assertEqual(transport.calls, [])
-            self.assertEqual(set(runtime.workflow.create_session("live").models), {"logical-gemini", "logical-groq", "logical-openrouter"})
+            self.assertEqual(set(runtime.workflow.create_session("live").models), {"logical-gemini", "logical-groq", "logical-qwen"})
         finally:
             runtime.close()
         self.assertEqual(transport.closed, 0)

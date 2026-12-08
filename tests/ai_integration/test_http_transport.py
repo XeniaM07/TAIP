@@ -115,6 +115,39 @@ class HTTPTransportTests(unittest.TestCase):
                 self.assertNotIn("secret prompt", repr(error))
                 self.assertIsNone(error.__cause__)
 
+    def test_openai_429_distinguishes_account_credit_from_rate_limits(self):
+        url = "https://api.openai.com/v1/chat/completions"
+        for code, expected in (("insufficient_quota", "quota_exceeded"),
+                               ("billing_hard_limit_reached", "quota_exceeded"),
+                               ("credit_balance_exhausted", "credit_balance_exhausted"),
+                               ("project_spend_limit_exceeded", "spend_limit_exceeded"),
+                               ("organization_spend_limit_exceeded", "spend_limit_exceeded"),
+                               ("api_key_spend_limit_exceeded", "spend_limit_exceeded"),
+                               ("organization_usage_limit_exceeded", "quota_exceeded"),
+                               ("rate_limit_exceeded", "rate_limit"), (None, "rate_limit")):
+            with self.subTest(code=code):
+                transport = self.make_transport(lambda request: httpx.Response(
+                    429, json={"error": {"code": code, "message": "fake-private-detail"}},
+                    headers={"retry-after": "5"},
+                ))
+                with self.assertRaises(self.error) as caught:
+                    self.post(transport, url=url)
+                error = caught.exception
+                self.assertEqual(error.code, expected)
+                self.assertEqual(error.status_code, 429)
+                self.assertEqual(error.retryable, expected == "rate_limit")
+                self.assertEqual(error.retry_after_seconds, 5 if error.retryable else None)
+                self.assertNotIn("private", repr(vars(error)))
+
+    def test_openai_429_classification_obeys_body_budget(self):
+        stream = TrackedStream([b'{', b' ' * 60, b'never read'])
+        transport = self.make_transport(lambda request: httpx.Response(429, stream=stream))
+        with self.assertRaises(self.error) as caught:
+            self.post(transport, url="https://api.openai.com/v1/chat/completions", max_response_bytes=20)
+        self.assertEqual(caught.exception.code, "rate_limit")
+        self.assertEqual(stream.read_count, 2)
+        self.assertTrue(stream.closed)
+
     def test_retryable_reports_transient_conditions_only(self):
         for code in ("timeout", "network_error", "rate_limit", "provider_unavailable"):
             self.assertTrue(self.error(code).retryable)

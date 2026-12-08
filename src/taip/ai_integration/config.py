@@ -1,7 +1,7 @@
 """Explicit provider configuration, loaded only when requested by the caller."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from enum import Enum
 from hashlib import sha256
 import math
@@ -16,7 +16,11 @@ from taip.ai_integration.rate_limits import RateLimitPolicy
 class ProviderKind(str, Enum):
     GEMINI = "gemini"
     GROQ = "groq"
-    OPENROUTER = "openrouter"
+    OPENAI = "openai"
+
+
+GROQ_GPT_OSS_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
+GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
 
 
 def _require_string(value: object, name: str) -> str:
@@ -104,34 +108,52 @@ def _number_option(
         raise AIConfigurationError(name) from None
 
 
-def _schema_option(environment: Mapping[str, str], name: str) -> bool:
-    value = environment.get(name, "false")
+def _schema_option(environment: Mapping[str, str], name: str, *, default: bool) -> bool:
+    if name not in environment:
+        return default
+    value = environment[name]
     if not isinstance(value, str) or value not in ("true", "false"):
         raise AIConfigurationError(name)
     return value == "true"
 
 
-def _rate_policy(environment: Mapping[str, str], prefix: str) -> RateLimitPolicy:
+def _rate_policy(environment: Mapping[str, str], *prefixes: str) -> RateLimitPolicy:
+    """Resolve each option using current, then legacy, environment names."""
     defaults = RateLimitPolicy()
-    controls = {
-        name: _number_option(environment, f"{prefix}_{name.upper()}", getattr(defaults, name), convert)
-        for name, convert in (
-            ("requests_per_minute", int), ("requests_per_day", int),
-            ("tokens_per_minute", int), ("max_concurrent", int), ("warning_fraction", float),
-        )
-    }
+    controls = {}
+    option_names = {}
+    for name, convert in (
+        ("requests_per_minute", int), ("requests_per_day", int),
+        ("tokens_per_minute", int), ("max_concurrent", int), ("warning_fraction", float),
+    ):
+        options = [f"{prefix}_{name.upper()}" for prefix in prefixes]
+        option = next((candidate for candidate in options if candidate in environment), options[0])
+        option_names[name] = option
+        controls[name] = _number_option(environment, option, getattr(defaults, name), convert)
     try:
         return RateLimitPolicy(**controls)
     except AIConfigurationError as error:
-        raise AIConfigurationError(f"{prefix}_{error.field.upper()}") from None
+        raise AIConfigurationError(option_names[error.field]) from None
+
+
+def _groq_rate_policy(environment: Mapping[str, str]) -> RateLimitPolicy:
+    groq = _rate_policy(environment, "GROQ")
+    qwen = _rate_policy(environment, "QWEN", "OPENAI", "OPENROUTER")
+    # Both slots spend the same credential. A looser setting on one slot must
+    # preserve the other slot's effective cap, including its default.
+    return RateLimitPolicy(**{
+        option.name: min(getattr(groq, option.name), getattr(qwen, option.name))
+        for option in fields(RateLimitPolicy)
+    })
 
 
 def load_provider_configs(
     environment: Mapping[str, str] | None = None,
 ) -> tuple[ProviderConfig, ...]:
-    """Load all three providers from a supplied mapping or the current environment.
+    """Load the Gemini, primary Groq, and Qwen slots from explicit environment settings.
 
-    Every model slug and credential is required. A credential is supplied inline
+    All three model slugs are required. The Groq-hosted models share one
+    credential and one account budget. Each service credential is supplied inline
     or through an explicit *_API_KEY_FILE, never both. No dotenv state is merged;
     an explicit mapping never falls back to the ambient environment.
     """
@@ -155,7 +177,7 @@ def load_provider_configs(
         "max_request_bytes": "TAIP_AI_MAX_REQUEST_BYTES",
     }
     configs = []
-    for provider in ProviderKind:
+    for provider in (ProviderKind.GEMINI, ProviderKind.GROQ):
         prefix = provider.value.upper()
         key_name, file_name = f"{prefix}_API_KEY", f"{prefix}_API_KEY_FILE"
         if file_name in source:
@@ -178,8 +200,12 @@ def load_provider_configs(
         else:
             api_key = _require_string(source.get(key_name), key_name)
         api_model_id = _require_string(source.get(f"{prefix}_MODEL"), f"{prefix}_MODEL")
-        use_json_schema = _schema_option(source, f"{prefix}_JSON_SCHEMA")
-        rate_limits = _rate_policy(source, prefix)
+        use_json_schema = _schema_option(
+            source, f"{prefix}_JSON_SCHEMA",
+            default=provider is ProviderKind.GROQ and api_model_id in GROQ_GPT_OSS_MODELS,
+        )
+        rate_limits = (_groq_rate_policy(source)
+                       if provider is ProviderKind.GROQ else _rate_policy(source, prefix))
         try:
             config = ProviderConfig(
                 model_id=provider.value,
@@ -194,4 +220,20 @@ def load_provider_configs(
             field_name = {"api_model_id": f"{prefix}_MODEL", "api_key": f"{prefix}_API_KEY"}.get(error.field)
             raise AIConfigurationError(field_name or control_fields.get(error.field, error.field)) from None
         configs.append(config)
+    groq = configs[-1]
+    qwen_model = _require_string(source.get("QWEN_MODEL"), "QWEN_MODEL")
+    if qwen_model == groq.api_model_id:
+        raise AIConfigurationError("QWEN_MODEL")
+    try:
+        qwen = replace(
+            groq, model_id="qwen", api_model_id=qwen_model,
+            # Leave room for the input on Qwen's free 8K tokens/minute tier.
+            max_output_tokens=min(groq.max_output_tokens, 4096),
+            use_json_schema=_schema_option(source, "QWEN_JSON_SCHEMA", default=qwen_model == GROQ_QWEN_MODEL),
+        )
+    except AIConfigurationError as error:
+        if error.field == "api_model_id":
+            raise AIConfigurationError("QWEN_MODEL") from None
+        raise
+    configs.append(qwen)
     return tuple(configs)

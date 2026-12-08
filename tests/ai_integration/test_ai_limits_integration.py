@@ -102,10 +102,11 @@ class AILimitsIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.raw_response, raw)
 
     def test_environment_controls_are_explicit_and_validated(self):
-        env = {name: value for prefix in ("GEMINI", "GROQ", "OPENROUTER") for name, value in (
+        env = {name: value for prefix in ("GEMINI", "GROQ") for name, value in (
             (prefix + "_API_KEY", "fake-key"), (prefix + "_MODEL", "exact-model"),
         )}
-        env |= {"GROQ_REQUESTS_PER_MINUTE": "3", "GROQ_REQUESTS_PER_DAY": "20", "GROQ_TOKENS_PER_MINUTE": "50000",
+        env |= {"QWEN_MODEL": "qwen/qwen3.8-27b",
+                "GROQ_REQUESTS_PER_MINUTE": "3", "GROQ_REQUESTS_PER_DAY": "20", "GROQ_TOKENS_PER_MINUTE": "50000",
                 "GROQ_MAX_CONCURRENT": "1", "GROQ_WARNING_FRACTION": "0.75", "TAIP_AI_MAX_PROMPT_BYTES": "1024"}
         configs = load_provider_configs(env)
         self.assertEqual(configs[1].rate_limits.requests_per_minute, 3)

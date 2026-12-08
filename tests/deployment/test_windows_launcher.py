@@ -47,9 +47,10 @@ class WindowsLauncherTests(unittest.TestCase):
         return json.loads(result.stdout.lstrip("\ufeff"))
 
     def test_entrypoint_uses_its_own_directory_without_installing_host_python(self):
-        source = (ROOT / "Start-TAIP.cmd").read_text(encoding="utf-8")
+        source = (ROOT / "Start-TrustTable.cmd").read_text(encoding="utf-8")
         self.assertIn('%~dp0deployment\\windows\\start.ps1', source)
         self.assertIn("-NoProfile", source)
+        self.assertIn(r'%~dp0Start-TrustTable.cmd', (ROOT / "Start-TAIP.cmd").read_text(encoding="utf-8"))
         self.assertNotIn("python", source.lower())
         result = self.exercise("'loaded-without-starting'")
         self.assertEqual(result, "loaded-without-starting")
@@ -197,8 +198,8 @@ Get-TaipComposeArguments -RepositoryRoot $env:TAIP_TEST_ROOT -PrivateDirectory $
     def test_full_live_launch_reuses_state_and_rotates_only_effective_configuration(self):
         self.desktop.joinpath("keys").write_text(
             "GEMINI_API_KEY=synthetic-gemini-key\nGROQ_API_KEY=synthetic-groq-key\n"
-            "OPENROUTER_API_KEY=synthetic-openrouter-key\nGEMINI_MODEL=vendor/gemini\n"
-            "GROQ_MODEL=vendor/groq\nOPENROUTER_MODEL=vendor/qwen\n", encoding="utf-8",
+            "GEMINI_MODEL=vendor/gemini\n"
+            "GROQ_MODEL=vendor/groq\nQWEN_MODEL=vendor/qwen-test\n", encoding="utf-8",
         )
         result = self.exercise(r"""
 $script:Calls=@(); $script:Modes=@(); $script:BrowserCalls=0

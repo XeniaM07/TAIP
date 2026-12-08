@@ -240,7 +240,7 @@ class CoreBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(all(workspace.status.value == "PENDING" for workspace in session.models.values()))
 
     async def test_extract_preserves_unique_subset_and_default_all_model_selections(self):
-        for payload in (None, {}, {"model_ids": None}, {"model_ids": []},
+        for payload in (None, {}, {"model_ids": None},
                         {"model_ids": [MOCK_MODEL_IDS[0]]}):
             with self.subTest(payload=payload):
                 session_id = await self.create_session()
@@ -251,6 +251,14 @@ class CoreBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(states[MOCK_MODEL_IDS[0]]["status"], "DRAFT")
                 self.assertEqual(states[MOCK_MODEL_IDS[1]]["status"],
                                  "PENDING" if payload == {"model_ids": [MOCK_MODEL_IDS[0]]} else "DRAFT")
+
+    async def test_empty_selection_never_invokes_a_provider(self):
+        session_id = await self.create_session()
+        result = await self.client.post(f"/api/sessions/{session_id}/extract", json={"model_ids": []})
+        self.assertEqual(result.status_code, 200)
+        for model in result.json()["models"].values():
+            self.assertEqual(model["status"], "PENDING")
+            self.assertEqual(model["attempts"], [])
 
     async def test_same_session_reads_and_mutations_are_rejected_while_other_sessions_progress(self):
         service = BlockingWorkflow()

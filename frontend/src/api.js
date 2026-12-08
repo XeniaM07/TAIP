@@ -54,10 +54,10 @@ export function createApiClient({ baseUrl = '/api', fetchImpl = globalThis.fetch
       if (body === null) throw new ApiError('The server returned an unreadable response.', { code: 'invalid_response', status: response.status });
       return body;
     } catch (error) {
-      if (timedOut) throw new ApiError('Request timed out. Check the session before trying again.', { code: 'request_timeout' });
+      if (timedOut) throw new ApiError('The server timed out. Check the session before retrying.', { code: 'request_timeout' });
       if (controller.signal.aborted) throw controller.signal.reason || error;
       if (error instanceof ApiError) throw error;
-      throw new ApiError('Could not reach the server. Check the connection and try again.', { code: 'connection_error' });
+      throw new ApiError('Could not reach the server. Check your connection and try again.', { code: 'connection_error' });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', cancel);

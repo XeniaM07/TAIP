@@ -75,7 +75,7 @@ The canonical public Protocols are in `src/taip/common/timetable_protocols.py`. 
 | Benchmark | `BenchmarkPort` | `record_run`, `compare`; track extraction/solving times, corrections, valid results, failures; JSON/CSV export may be added by implementation |
 | Orchestration | `OrchestrationPort` | `submit_problem`, `extract_for_model`, `confirm_draft`, `solve_and_verify`, `get_comparison`; per-model sessions and API/UI integration |
 
-The new providers planned for the application are Gemini via Google AI Studio, Llama via Groq, and Qwen via OpenRouter. Their exact model identifiers must be confirmed when API integration is implemented. Existing `GeminiAdapter`, `OpenAIAdapter`, `ThirdModelAdapter` declarations belong to the older workflow and must not be renamed blindly.
+The live timetable workflow has three workspace IDs: `gemini` (Google Gemini), `groq` (GPT-OSS on Groq), and `qwen` (Qwen on Groq). Deployment configuration supplies each exact model ID. GPT-OSS and Qwen share a Groq credential and account quota. They maintain separate timetable state. The older generic workflow retains its own adapter declarations.
 
 The timetable benchmark implementation provides session-bound
 `record_extraction`, `record_edit`, `record_solution`, `record_verification`,

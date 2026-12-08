@@ -97,18 +97,19 @@ class WindowsPrerequisiteTests(unittest.TestCase):
             "$env:TAIP_PUBLIC_ORIGIN='https://synthetic-wrong.invalid'\n"
             "$env:GEMINI_MODEL='synthetic-inherited-model'\n"
             "$env:GROQ_SCHEMA='synthetic-inherited-schema'\n"
-            "$env:OPENROUTER_API_KEY='synthetic-private-value'\n"
+            "$env:QWEN_MODEL='synthetic-inherited-model'\n"
+            "$env:OPENAI_API_KEY='synthetic-private-value'\n"
             "$env:OTHER_USER_SETTING='ordinary-user-setting'\n"
             "$script:NativeProcess = ${function:Invoke-TaipProcess}\n"
             "function Invoke-TaipProcess { param($FilePath,$Arguments,$TimeoutSeconds,$WorkingDirectory,$Environment)\n"
-            "$code = 'import json,os; print(json.dumps({k:os.getenv(k) for k in [\"TAIP_PUBLIC_ORIGIN\",\"GEMINI_MODEL\",\"GROQ_SCHEMA\",\"OPENROUTER_API_KEY\",\"OTHER_USER_SETTING\"]}))'\n"
+            "$code = 'import json,os; print(json.dumps({k:os.getenv(k) for k in [\"TAIP_PUBLIC_ORIGIN\",\"GEMINI_MODEL\",\"GROQ_SCHEMA\",\"QWEN_MODEL\",\"OPENAI_API_KEY\",\"OTHER_USER_SETTING\"]}))'\n"
             f"& $script:NativeProcess -FilePath {literal(sys.executable)} -Arguments @('-c',$code) -TimeoutSeconds $TimeoutSeconds -Environment $Environment }}\n"
             "$child = Invoke-TaipDocker -Docker ([pscustomobject]@{Executable='docker.exe'; Context='desktop-linux'}) -Arguments @('info') -TimeoutSeconds 5\n"
-            "@{Child=($child.StdOut | ConvertFrom-Json); ParentOrigin=$env:TAIP_PUBLIC_ORIGIN; ParentKeyPresent=($env:OPENROUTER_API_KEY -eq 'synthetic-private-value')} | ConvertTo-Json -Compress -Depth 5",
+            "@{Child=($child.StdOut | ConvertFrom-Json); ParentOrigin=$env:TAIP_PUBLIC_ORIGIN; ParentKeyPresent=($env:OPENAI_API_KEY -eq 'synthetic-private-value')} | ConvertTo-Json -Compress -Depth 5",
             prerequisites=True,
         )
         self.assertEqual(result["Child"], {"TAIP_PUBLIC_ORIGIN": None, "GEMINI_MODEL": None,
-                                          "GROQ_SCHEMA": None, "OPENROUTER_API_KEY": None,
+                                          "GROQ_SCHEMA": None, "QWEN_MODEL": None, "OPENAI_API_KEY": None,
                                           "OTHER_USER_SETTING": "ordinary-user-setting"})
         self.assertEqual(result["ParentOrigin"], "https://synthetic-wrong.invalid")
         self.assertTrue(result["ParentKeyPresent"])

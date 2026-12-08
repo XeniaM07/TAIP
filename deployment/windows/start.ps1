@@ -103,7 +103,7 @@ function Get-TaipLaunchConfiguration {
     $configuration = Get-TaipKeyConfiguration -DesktopDirectory $DesktopDirectory
     if ($configuration.Mode -eq 'missing') {
         New-TaipKeyTemplate -Path $configuration.Path
-        Write-Host 'A file named keys was created on your Desktop. Fill the three API keys for real AI; leave them blank for the demo. Model overrides are optional.'
+        Write-Host 'A file named keys was created on your Desktop. Fill the Gemini and Groq API keys for real AI; leave them blank for the demo. Model overrides are optional.'
         if ($Interactive) {
             Start-Process -FilePath 'notepad.exe' -ArgumentList (ConvertTo-TaipWindowsArgument $configuration.Path) -WindowStyle Normal | Out-Null
             [void](Read-Host 'Save and close the keys file, then press Enter here')
@@ -111,7 +111,7 @@ function Get-TaipLaunchConfiguration {
         $configuration = Get-TaipKeyConfiguration -DesktopDirectory $DesktopDirectory
     }
     if ($RequestedMode -eq 'Live' -and $configuration.Mode -ne 'live') {
-        throw 'Live AI requires all three API keys in the Desktop keys file. Exact model overrides are optional.'
+        throw 'Live AI requires the Gemini and Groq API keys in the Desktop keys file. Exact model overrides are optional.'
     }
     return $configuration
 }
@@ -250,7 +250,7 @@ function Save-TaipLauncherDiagnostics {
             $text += "`nContainer diagnostics were unavailable."
         }
         if ($Configuration -and $Configuration.Values) {
-            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY')) {
+            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY')) {
                 $value = [string]$Configuration.Values[$name]
                 if ($value) { $text = $text.Replace($value, '[redacted]') }
             }
@@ -323,7 +323,7 @@ function New-TaipBrowserLaunchCode {
         $completed = $true
         return $payload.code
     } catch {
-        throw 'Could not create an automatic browser login. Run Start-TAIP.cmd again.'
+        throw 'Could not create an automatic browser login. Run Start-TrustTable.cmd again.'
     } finally {
         if (-not $completed -and $request) { try { $request.Abort() } catch { } }
         if ($stream) { try { $stream.Dispose() } catch { } }
@@ -339,7 +339,7 @@ function Open-TaipApplication {
         $launchOrigin = ([Uri]$Origin).GetLeftPart([UriPartial]::Authority)
         Start-Process -FilePath ($launchOrigin + '/_launcher/#code=' + $code) -WindowStyle Normal -ErrorAction Stop | Out-Null
     } catch {
-        throw 'Could not open TAIP in the default browser. Run Start-TAIP.cmd again.'
+        throw 'Could not open TrustTable in the default browser. Run Start-TrustTable.cmd again.'
     }
 }
 
@@ -348,7 +348,7 @@ function Start-TaipApplication {
           [ValidateSet('Auto','Mock','Live')][string]$RequestedMode = 'Auto',
           [bool]$AllowInstall = $true, [bool]$Interactive = $true, [bool]$OpenBrowser = $true)
     if (-not (Test-Path -LiteralPath (Join-Path $RepositoryRoot 'compose.public.yaml') -PathType Leaf)) {
-        throw 'Start-TAIP.cmd must remain inside the complete TAIP project.'
+        throw 'Keep the Windows launcher inside the complete TrustTable project.'
     }
     if (-not $PrivateDirectory) { $PrivateDirectory = Join-Path $env:LOCALAPPDATA 'TAIP\launcher' }
     if (-not $DesktopDirectory) { $DesktopDirectory = [Environment]::GetFolderPath('DesktopDirectory') }
@@ -362,7 +362,7 @@ function Start-TaipApplication {
     $additionalOutput = ''
     try {
         try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
-        if (-not $owned) { throw 'TAIP is already starting. Use the existing launcher window.' }
+        if (-not $owned) { throw 'TrustTable is already starting. Use the existing launcher window.' }
         Write-Host '[1/6] Checking Docker Desktop and its local Linux engine...'
         $docker = Ensure-TaipDocker -AllowInstall $AllowInstall
         Write-Host '[2/6] Reading the Desktop keys file...'
@@ -385,7 +385,7 @@ function Start-TaipApplication {
         Wait-TaipReadiness -Origin $origin -AccessToken $token -ExpectedMode $configuration.Mode
         Write-Host ('[6/6] Ready: ' + $origin)
         if ($OpenBrowser) {
-            Write-Host 'Opening TAIP in your default browser...'
+            Write-Host 'Opening TrustTable in your default browser...'
             Open-TaipApplication -Origin $origin -PrivateDirectory $PrivateDirectory
         }
         return [pscustomobject]@{Origin=$origin;Mode=$configuration.Mode;PrivateDirectory=$PrivateDirectory;ProjectName=(Get-TaipProjectName $PrivateDirectory)}
@@ -405,7 +405,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         $result = Start-TaipApplication -RepositoryRoot $root -RequestedMode $Mode -AllowInstall (-not $NoInstall) -Interactive (-not $NonInteractive) -OpenBrowser (-not $NoBrowser)
         exit 0
     } catch {
-        Write-Host ('TAIP could not start: ' + $_.Exception.Message) -ForegroundColor Red
+        Write-Host ('TrustTable could not start: ' + $_.Exception.Message) -ForegroundColor Red
         exit 1
     }
 }
