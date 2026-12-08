@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
-from taip.ai_integration.config import ProviderConfig, ProviderKind, provider_quota_key
+from taip.ai_integration.config import GROQ_GPT_OSS_MODELS, ProviderConfig, ProviderKind, provider_quota_key
 from taip.ai_integration.errors import (
     AIConfigurationError, AIProviderError, AIResponseError, provider_error_for_status,
 )
@@ -41,7 +41,6 @@ class ProviderCompletion:
 
     text: str = field(repr=False)
     returned_model_id: str | None = None
-    upstream_provider: str | None = None
 
 
 def _object(value: object) -> dict[str, object]:
@@ -140,10 +139,11 @@ class TimetableAIAdapter(ABC):
     def extract(self, problem: OriginalProblem) -> ExtractionProposal:
         self._capture_generation_parameters()
         validate_source_prompt(problem.prompt, max_bytes=self._config.max_prompt_bytes)
-        completion = self._request(build_extraction_prompt(problem), extraction_json_schema())
+        messages = build_extraction_prompt(problem, include_schema=not self._config.use_json_schema)
+        native_schema = extraction_json_schema() if self._config.use_json_schema else None
+        completion = self._request(messages, native_schema)
         capture_provider_response(
             raw_response=completion.text, returned_model_id=completion.returned_model_id,
-            upstream_provider=completion.upstream_provider,
         )
         return parse_extraction_response(completion.text, problem=problem, model_id=self.model_id)
 
@@ -154,16 +154,17 @@ class TimetableAIAdapter(ABC):
             raise AIResponseError("model_mismatch", "$.model_id", "Snapshot belongs to another model.")
         validate_lesson_budget(snapshot.data)
         validate_domain_input(snapshot.data, max_bytes=self._config.max_input_bytes)
-        completion = self._request(build_solution_prompt(snapshot), solution_json_schema())
+        messages = build_solution_prompt(snapshot, include_schema=not self._config.use_json_schema)
+        native_schema = solution_json_schema() if self._config.use_json_schema else None
+        completion = self._request(messages, native_schema)
         capture_provider_response(
             raw_response=completion.text, returned_model_id=completion.returned_model_id,
-            upstream_provider=completion.upstream_provider,
         )
         return parse_solution_response(completion.text, snapshot=snapshot, model_id=self.model_id)
 
     def _capture_generation_parameters(self) -> None:
         capture_provider_response(generation_parameters=GenerationParameters(
-            temperature=self._config.temperature,
+            temperature=None if self._provider_kind is ProviderKind.OPENAI else self._config.temperature,
             max_output_tokens=self._config.max_output_tokens,
             use_json_schema=self._config.use_json_schema,
         ))
@@ -190,10 +191,8 @@ class TimetableAIAdapter(ABC):
             envelope = _object(response)
             usage = parse_provider_usage(self._config.provider, envelope)
             model = _optional_string(envelope.get("modelVersion" if self._provider_kind is ProviderKind.GEMINI else "model"))
-            upstream = _optional_string(envelope.get("provider"))
             capture_provider_response(
                 returned_model_id=model if isinstance(model, str) and model.strip() else None,
-                upstream_provider=upstream if isinstance(upstream, str) and upstream.strip() else None,
                 usage=usage,
             )
             if "error" in envelope:
@@ -202,6 +201,8 @@ class TimetableAIAdapter(ABC):
         except AIProviderError as error:
             if error.code == "rate_limit":
                 cooldown = 60.0 if error.retry_after_seconds is None else error.retry_after_seconds
+            elif error.code == "provider_unavailable":
+                cooldown = error.retry_after_seconds
             raise
         finally:
             if not permit.finish(actual_tokens=usage.total_tokens if usage else None,
@@ -209,7 +210,7 @@ class TimetableAIAdapter(ABC):
                 capture_quota_settlement_pending()
 
     @abstractmethod
-    def _request(self, messages: PromptMessages, schema: dict[str, object]) -> ProviderCompletion:
+    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
         """Adapt one provider's request and final-response envelope."""
 
 
@@ -217,9 +218,9 @@ class GeminiTimetableAdapter(TimetableAIAdapter):
     __slots__ = ()
     _provider_kind = ProviderKind.GEMINI
 
-    def _request(self, messages: PromptMessages, schema: dict[str, object]) -> ProviderCompletion:
+    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
         output_format: dict[str, object] = {"mimeType": "APPLICATION_JSON"}
-        if self._config.use_json_schema:
+        if schema is not None:
             output_format["schema"] = schema
         body = {
             "systemInstruction": {"parts": [{"text": messages.system}]},
@@ -257,9 +258,9 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
     __slots__ = ()
     _endpoint: str
 
-    def _request(self, messages: PromptMessages, schema: dict[str, object]) -> ProviderCompletion:
+    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
         output_format: dict[str, object] = {"type": "json_object"}
-        if self._config.use_json_schema:
+        if schema is not None:
             provider_schema = groq_response_schema(schema) if self._provider_kind is ProviderKind.GROQ else schema
             output_format = {"type": "json_schema", "json_schema": {
                 "name": "timetable_response", "strict": True, "schema": provider_schema,
@@ -271,12 +272,19 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
                 {"role": "user", "content": messages.user},
             ],
             "stream": False,
-            "temperature": self._config.temperature,
             "max_completion_tokens": self._config.max_output_tokens,
             "response_format": output_format,
         }
-        if self._provider_kind is ProviderKind.OPENROUTER:
-            body["provider"] = {"allow_fallbacks": False, "require_parameters": True}
+        if self._provider_kind is ProviderKind.OPENAI:
+            if self._config.api_model_id == "gpt-6-luna":
+                body["reasoning_effort"] = "none"
+            body["service_tier"] = "default"
+            body["store"] = False
+        else:
+            body["temperature"] = self._config.temperature
+            if self._config.api_model_id in GROQ_GPT_OSS_MODELS:
+                body["reasoning_effort"] = "low"
+                body["include_reasoning"] = False
         envelope = self._post(self._endpoint, {
             "Authorization": f"Bearer {self._config.api_key}", "Content-Type": "application/json",
         }, body)
@@ -303,10 +311,7 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
             raise AIProviderError("invalid_envelope")
         if message.get("tool_calls") or message.get("function_call"):
             raise AIProviderError("invalid_envelope")
-        return ProviderCompletion(
-            text, _optional_string(envelope.get("model")),
-            _optional_string(envelope.get("provider")),
-        )
+        return ProviderCompletion(text, _optional_string(envelope.get("model")))
 
 
 class GroqTimetableAdapter(_ChatTimetableAdapter):
@@ -315,7 +320,7 @@ class GroqTimetableAdapter(_ChatTimetableAdapter):
     _endpoint = "https://api.groq.com/openai/v1/chat/completions"
 
 
-class OpenRouterTimetableAdapter(_ChatTimetableAdapter):
+class OpenAITimetableAdapter(_ChatTimetableAdapter):
     __slots__ = ()
-    _provider_kind = ProviderKind.OPENROUTER
-    _endpoint = "https://openrouter.ai/api/v1/chat/completions"
+    _provider_kind = ProviderKind.OPENAI
+    _endpoint = "https://api.openai.com/v1/chat/completions"

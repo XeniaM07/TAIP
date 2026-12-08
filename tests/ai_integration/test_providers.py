@@ -55,7 +55,7 @@ class TimetableProviderTests(unittest.TestCase):
         classes = {
             ProviderKind.GEMINI: self.providers.GeminiTimetableAdapter,
             ProviderKind.GROQ: self.providers.GroqTimetableAdapter,
-            ProviderKind.OPENROUTER: self.providers.OpenRouterTimetableAdapter,
+            ProviderKind.OPENAI: self.providers.OpenAITimetableAdapter,
         }
         return classes[kind](self.config(kind, **options), transport)
 
@@ -110,10 +110,10 @@ class TimetableProviderTests(unittest.TestCase):
         self.assertIn("JSON", body["systemInstruction"]["parts"][0]["text"])
         self.assertEqual(json.loads(body["contents"][0]["parts"][0]["text"]), {"prompt": "Elevi români: \"IX A\"\n"})
 
-    def test_chat_requests_pin_exact_model_format_and_disable_openrouter_fallback(self):
+    def test_chat_requests_pin_model_and_completion_budget_at_the_direct_endpoints(self):
         for kind, url in (
             (ProviderKind.GROQ, "https://api.groq.com/openai/v1/chat/completions"),
-            (ProviderKind.OPENROUTER, "https://openrouter.ai/api/v1/chat/completions"),
+            (ProviderKind.OPENAI, "https://api.openai.com/v1/chat/completions"),
         ):
             with self.subTest(provider=kind):
                 transport = RecordingTransport(completion(kind))
@@ -127,10 +127,46 @@ class TimetableProviderTests(unittest.TestCase):
                 self.assertEqual(body["max_completion_tokens"], 8192)
                 self.assertEqual(body["response_format"], {"type": "json_object"})
                 self.assertEqual([message["role"] for message in body["messages"]], ["system", "user"])
-                for unwanted in ("models", "tools", "plugins", "max_tokens"):
+                for unwanted in ("provider", "models", "tools", "plugins", "max_tokens"):
                     self.assertNotIn(unwanted, body)
-                if kind is ProviderKind.OPENROUTER:
-                    self.assertEqual(body["provider"], {"allow_fallbacks": False, "require_parameters": True})
+                if kind is ProviderKind.OPENAI:
+                    self.assertNotIn("reasoning_effort", body)
+                    self.assertEqual(body["service_tier"], "default")
+                    self.assertIs(body["store"], False)
+                    self.assertNotIn("temperature", body)
+                else:
+                    self.assertEqual(body["temperature"], 0)
+                    self.assertNotIn("reasoning_effort", body)
+
+    def test_openai_default_model_disables_reasoning(self):
+        config = ProviderConfig("openai", ProviderKind.OPENAI, "gpt-6-luna", "synthetic-key")
+        transport = RecordingTransport(completion(ProviderKind.OPENAI))
+        self.providers.OpenAITimetableAdapter(config, transport).extract(OriginalProblem("p", "One class."))
+        self.assertEqual(transport.requests[0]["body"]["reasoning_effort"], "none")
+
+    def test_groq_gpt_oss_keeps_the_output_budget_available_for_final_json(self):
+        from taip.ai_integration.config import load_provider_configs
+        from taip.ai_integration.response_schema import solution_json_schema
+        from tests.ai_integration.test_config import provider_environment
+
+        kind = ProviderKind.GROQ
+        for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "another-model"):
+            with self.subTest(model=model):
+                _, config, _ = load_provider_configs(provider_environment() | {"GROQ_MODEL": model})
+                transport = RecordingTransport(completion(kind, '{"assignments":[]}'))
+                self.providers.GroqTimetableAdapter(config, transport).solve(self.snapshot(kind))
+                body = transport.requests[0]["body"]
+                if model == "another-model":
+                    self.assertNotIn("reasoning_effort", body)
+                    self.assertNotIn("include_reasoning", body)
+                    self.assertEqual(body["response_format"], {"type": "json_object"})
+                else:
+                    self.assertEqual(body["reasoning_effort"], "low")
+                    self.assertIs(body["include_reasoning"], False)
+                    self.assertNotIn("reasoning_format", body)
+                    self.assertEqual(body["response_format"]["type"], "json_schema")
+                    self.assertIs(body["response_format"]["json_schema"]["strict"], True)
+                    self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
 
     def test_schema_mode_is_explicit_and_never_silently_downgraded(self):
         from taip.ai_integration.response_schema import extraction_json_schema, groq_response_schema
@@ -139,6 +175,7 @@ class TimetableProviderTests(unittest.TestCase):
                 transport = RecordingTransport(completion(kind))
                 self.adapter(kind, transport, use_json_schema=True).extract(OriginalProblem("p", "Date"))
                 body = transport.requests[0]["body"]
+                self.assertNotIn("Output JSON Schema:", json.dumps(body))
                 if kind is ProviderKind.GEMINI:
                     self.assertEqual(body["generationConfig"]["responseFormat"]["text"]["schema"], extraction_json_schema())
                 else:
@@ -149,6 +186,25 @@ class TimetableProviderTests(unittest.TestCase):
                     if kind is ProviderKind.GROQ:
                         expected = groq_response_schema(expected)
                     self.assertEqual(shape["json_schema"]["schema"], expected)
+
+    def test_gemini_solving_sends_the_schema_once_in_each_mode(self):
+        from taip.ai_integration.response_schema import solution_json_schema
+
+        for native_schema in (False, True):
+            with self.subTest(native_schema=native_schema):
+                kind = ProviderKind.GEMINI
+                transport = RecordingTransport(completion(kind, '{"assignments":[]}'))
+                self.adapter(kind, transport, use_json_schema=native_schema).solve(self.snapshot(kind))
+                body = transport.requests[0]["body"]
+                system = body["systemInstruction"]["parts"][0]["text"]
+                self.assertIn("confirmed hard constraints", system)
+                output_format = body["generationConfig"]["responseFormat"]["text"]
+                if native_schema:
+                    self.assertEqual(output_format["schema"], solution_json_schema())
+                    self.assertNotIn("Output JSON Schema:", system)
+                else:
+                    self.assertNotIn("schema", output_format)
+                    self.assertEqual(json.loads(system.rsplit("\n", 1)[1]), solution_json_schema())
 
     def test_solve_sends_confirmed_data_and_keeps_invalid_assignments(self):
         raw = '{"assignments":[{"requirement_id":"unknown","occurrence":-1,"slot_id":"unknown","room_id":"unknown"}]}'
@@ -202,7 +258,7 @@ class TimetableProviderTests(unittest.TestCase):
             finish = "SAFETY" if kind is ProviderKind.GEMINI else "content_filter"
             self.assert_error(kind, completion(kind, finish=finish), "provider_refusal")
         self.assert_error(ProviderKind.GEMINI, {"promptFeedback": {"blockReason": "SAFETY"}}, "provider_refusal")
-        for kind in (ProviderKind.GROQ, ProviderKind.OPENROUTER):
+        for kind in (ProviderKind.GROQ, ProviderKind.OPENAI):
             envelope = completion(kind)
             envelope["choices"][0]["message"]["refusal"] = "private refusal message"
             error = self.assert_error(kind, envelope, "provider_refusal")
@@ -212,9 +268,9 @@ class TimetableProviderTests(unittest.TestCase):
         for kind in ProviderKind:
             error = self.assert_error(kind, {"error": {"code": 429, "message": "private upstream text"}}, "rate_limit")
             self.assertNotIn("private upstream", str(error))
-        envelope = completion(ProviderKind.OPENROUTER, finish="error")
+        envelope = completion(ProviderKind.OPENAI, finish="error")
         envelope["choices"][0]["error"] = {"code": 503, "message": "private"}
-        self.assert_error(ProviderKind.OPENROUTER, envelope, "provider_unavailable")
+        self.assert_error(ProviderKind.OPENAI, envelope, "provider_unavailable")
 
     def test_malformed_missing_or_multiple_candidates_are_rejected(self):
         for kind in ProviderKind:
@@ -229,7 +285,7 @@ class TimetableProviderTests(unittest.TestCase):
         self.assert_error(ProviderKind.GEMINI, {
             "candidates": [{"finishReason": "STOP", "content": {"parts": [{"functionCall": {"name": "x"}}]}}],
         }, "invalid_envelope")
-        for kind in (ProviderKind.GROQ, ProviderKind.OPENROUTER):
+        for kind in (ProviderKind.GROQ, ProviderKind.OPENAI):
             for content in (None, [], {}, "", "   "):
                 envelope = completion(kind, content)
                 self.assert_error(kind, envelope, "invalid_envelope")

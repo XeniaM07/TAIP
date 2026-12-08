@@ -120,7 +120,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
             self.telemetry.ProviderUsage(18, 556, 574, 17, 12),
         )
 
-    def test_openrouter_uses_charged_cost_and_preserves_reported_zeros(self):
+    def test_openai_preserves_zero_counts_and_ignores_undocumented_charges(self):
         envelope = {
             "usage": {
                 "prompt_tokens": 194,
@@ -134,8 +134,8 @@ class ProviderUsageParsingTests(unittest.TestCase):
         }
 
         self.assertEqual(
-            self.parse(ProviderKind.OPENROUTER, envelope),
-            self.telemetry.ProviderUsage(194, 2, 196, 0, 0, 0.95),
+            self.parse(ProviderKind.OPENAI, envelope),
+            self.telemetry.ProviderUsage(194, 2, 196, 0, 0),
         )
 
     def test_partial_usage_leaves_missing_fields_unknown_without_recomputation(self):
@@ -147,7 +147,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
              self.telemetry.ProviderUsage(input_tokens=10, output_tokens=3)),
             (ProviderKind.GROQ, {"usage": {"prompt_tokens": 10, "completion_tokens": 3}},
              self.telemetry.ProviderUsage(input_tokens=10, output_tokens=3)),
-            (ProviderKind.OPENROUTER,
+            (ProviderKind.OPENAI,
              {"usage": {"total_tokens": 11, "completion_tokens_details": {"reasoning_tokens": 2}}},
              self.telemetry.ProviderUsage(total_tokens=11, reasoning_tokens=2)),
         )
@@ -156,7 +156,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
                 self.assertEqual(self.parse(provider, envelope), expected)
 
     def test_bad_nested_details_do_not_discard_valid_sibling_counts(self):
-        for provider in (ProviderKind.GROQ, ProviderKind.OPENROUTER):
+        for provider in (ProviderKind.GROQ, ProviderKind.OPENAI):
             for bad in (None, False, 4, 0.5, "private text", [], [1]):
                 with self.subTest(provider=provider, details=bad):
                     envelope = {"usage": {
@@ -187,7 +187,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
                 ("completion_tokens_details", "reasoning_tokens"),
                 ("prompt_tokens_details", "cached_tokens"),
             ),
-            ProviderKind.OPENROUTER: (
+            ProviderKind.OPENAI: (
                 ("prompt_tokens",), ("completion_tokens",), ("total_tokens",),
                 ("completion_tokens_details", "reasoning_tokens"),
                 ("prompt_tokens_details", "cached_tokens"),
@@ -212,7 +212,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
             }}),
             self.telemetry.ProviderUsage(output_tokens=6, cached_input_tokens=0),
         )
-        for provider in (ProviderKind.GROQ, ProviderKind.OPENROUTER):
+        for provider in (ProviderKind.GROQ, ProviderKind.OPENAI):
             with self.subTest(provider=provider):
                 self.assertEqual(
                     self.parse(provider, {"usage": {
@@ -239,7 +239,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
                     "completion_tokens_details": {"reasoning_tokens": count},
                     "prompt_tokens_details": {"cached_tokens": count},
                 }}),
-                (ProviderKind.OPENROUTER, {"usage": {
+                (ProviderKind.OPENAI, {"usage": {
                     "prompt_tokens": count, "completion_tokens": count, "total_tokens": count,
                     "completion_tokens_details": {"reasoning_tokens": count},
                     "prompt_tokens_details": {"cached_tokens": count},
@@ -252,23 +252,6 @@ class ProviderUsageParsingTests(unittest.TestCase):
                         self.telemetry.ProviderUsage(count, count, count, count, count),
                     )
 
-    def test_reported_cost_accepts_only_finite_nonnegative_numbers(self):
-        for reported, expected in ((0, 0.0), (2, 2.0), (0.125, 0.125), (-0.0, 0.0)):
-            with self.subTest(cost=reported):
-                result = self.parse(ProviderKind.OPENROUTER, {"usage": {"cost": reported}})
-                self.assertEqual(result, self.telemetry.ProviderUsage(cost_usd=expected))
-                self.assertIs(type(result.cost_usd), float)
-        for bad in (
-            None, True, False, -1, -0.01, "0.125", float("nan"), float("inf"),
-            -float("inf"), 10**400, {}, [], Decimal("0.125"),
-        ):
-            with self.subTest(cost=bad):
-                self.assertIsNone(self.parse(ProviderKind.OPENROUTER, {"usage": {"cost": bad}}))
-                self.assertEqual(
-                    self.parse(ProviderKind.OPENROUTER, {"usage": {"cost": bad, "prompt_tokens": 8}}),
-                    self.telemetry.ProviderUsage(input_tokens=8),
-                )
-
     def test_cost_is_never_estimated_or_replaced_by_upstream_cost(self):
         for usage in (
             {"cost_details": {"upstream_inference_cost": 0.01}},
@@ -277,10 +260,10 @@ class ProviderUsageParsingTests(unittest.TestCase):
             {"pricing": {"prompt": "0.0001", "completion": "0.0002"}},
         ):
             with self.subTest(usage=usage):
-                self.assertIsNone(self.parse(ProviderKind.OPENROUTER, {"usage": usage}))
-        self.assertIsNone(self.parse(ProviderKind.OPENROUTER, {"cost": 0.01}))
+                self.assertIsNone(self.parse(ProviderKind.OPENAI, {"usage": usage}))
+        self.assertIsNone(self.parse(ProviderKind.OPENAI, {"cost": 0.01}))
         self.assertEqual(
-            self.parse(ProviderKind.OPENROUTER, {"usage": {
+            self.parse(ProviderKind.OPENAI, {"usage": {
                 "prompt_tokens": 1000, "completion_tokens": 2000,
                 "pricing": {"prompt": "0.0001", "completion": "0.0002"},
             }}),
@@ -305,7 +288,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
                 "completion_tokens_details": {"reasoning": "private thoughts"},
             },
         }
-        result = self.parse(ProviderKind.OPENROUTER, envelope)
+        result = self.parse(ProviderKind.OPENAI, envelope)
 
         self.assertEqual(result, self.telemetry.ProviderUsage(input_tokens=3))
         self.assertNotIn("private", repr(result))
@@ -324,7 +307,7 @@ class ProviderUsageParsingTests(unittest.TestCase):
         self.assertEqual(first, self.telemetry.ProviderUsage(input_tokens=7, reasoning_tokens=2))
         self.assertIsNone(self.parse(ProviderKind.GROQ, {}))
         self.assertEqual(
-            self.parse(ProviderKind.OPENROUTER, MappingProxyType({"usage": MappingProxyType({
+            self.parse(ProviderKind.OPENAI, MappingProxyType({"usage": MappingProxyType({
                 "prompt_tokens": 3,
                 "prompt_tokens_details": MappingProxyType({"cached_tokens": 1}),
                 "completion_tokens_details": MappingProxyType({"reasoning_tokens": 2}),

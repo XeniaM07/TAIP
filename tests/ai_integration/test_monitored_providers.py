@@ -7,10 +7,10 @@ from taip.ai_integration.config import ProviderConfig, ProviderKind
 from taip.ai_integration.errors import AIConfigurationError, AIProviderError, AIResponseError
 from taip.ai_integration.factory import (
     AIProviderFactory, GeminiTimetableAdapterCreator, GroqTimetableAdapterCreator,
-    OpenRouterTimetableAdapterCreator,
+    OpenAITimetableAdapterCreator,
 )
 from taip.ai_integration.mock_provider import MockAIProvider
-from taip.ai_integration.providers import GeminiTimetableAdapter, GroqTimetableAdapter, OpenRouterTimetableAdapter
+from taip.ai_integration.providers import GeminiTimetableAdapter, GroqTimetableAdapter, OpenAITimetableAdapter
 from taip.common.timetable_contracts import OriginalProblem, TimetableData, TimetableProblemSnapshot
 from tests.ai_integration.test_providers import RecordingTransport, completion
 
@@ -100,19 +100,20 @@ class MonitoredProviderTests(unittest.TestCase):
             self.assertEqual(records[0].raw_response, raw)
             self.assertEqual(records[0].returned_model_id, "returned-model-version")
 
-    def test_openrouter_records_actual_upstream_provider(self):
+    def test_openai_records_direct_identity_and_ignores_routing_metadata(self):
         records = []
-        envelope = completion(ProviderKind.OPENROUTER)
+        envelope = completion(ProviderKind.OPENAI)
         envelope["provider"] = "Actual Provider"
-        provider = AIProviderFactory((self.config(ProviderKind.OPENROUTER),), transport=RecordingTransport(envelope), observer=records.append).get_provider("openrouter")
+        provider = AIProviderFactory((self.config(ProviderKind.OPENAI),), transport=RecordingTransport(envelope), observer=records.append).get_provider("openai")
         provider.extract(OriginalProblem("p", "Source"))
-        self.assertEqual(records[0].upstream_provider, "Actual Provider")
+        self.assertEqual(records[0].provider, "openai")
+        self.assertIsNone(records[0].upstream_provider)
 
     def test_all_concrete_creators_forward_the_optional_observer(self):
         for kind, creator in (
             (ProviderKind.GEMINI, GeminiTimetableAdapterCreator),
             (ProviderKind.GROQ, GroqTimetableAdapterCreator),
-            (ProviderKind.OPENROUTER, OpenRouterTimetableAdapterCreator),
+            (ProviderKind.OPENAI, OpenAITimetableAdapterCreator),
         ):
             records = []
             provider = creator(self.config(kind), RecordingTransport(completion(kind)), observer=records.append).create_adapter()
@@ -133,7 +134,7 @@ class MonitoredProviderTests(unittest.TestCase):
         for kind, adapter in (
             (ProviderKind.GEMINI, GeminiTimetableAdapter),
             (ProviderKind.GROQ, GroqTimetableAdapter),
-            (ProviderKind.OPENROUTER, OpenRouterTimetableAdapter),
+            (ProviderKind.OPENAI, OpenAITimetableAdapter),
         ):
             with self.assertRaises(AIConfigurationError):
                 adapter(self.config(kind), RecordingTransport(), observer="invalid-secret-value")

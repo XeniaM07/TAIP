@@ -1,0 +1,47 @@
+# Shared live-provider environment and secret mounts for the backend service.
+services:
+  live-providers:
+    environment:
+      TAIP_LIVE_AI: "true"
+      GEMINI_MODEL: ${GEMINI_MODEL:?Set the exact Gemini model ID}
+      GROQ_MODEL: ${GROQ_MODEL:?Set the exact Groq model ID}
+      OPENAI_MODEL: ${OPENAI_MODEL:?Set the exact OpenAI model ID}
+      GEMINI_JSON_SCHEMA: "${GEMINI_JSON_SCHEMA:-false}"
+      GROQ_JSON_SCHEMA:
+      OPENAI_JSON_SCHEMA:
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GROQ_API_KEY_FILE: /run/secrets/groq_api_key
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      # An unset entry inherits the application default. An explicit value reaches the backend.
+      TAIP_AI_TIMEOUT_SECONDS:
+      TAIP_AI_MAX_OUTPUT_TOKENS:
+      TAIP_AI_TEMPERATURE:
+      TAIP_AI_MAX_RESPONSE_BYTES:
+      TAIP_AI_MAX_PROMPT_BYTES:
+      TAIP_AI_MAX_INPUT_BYTES:
+      TAIP_AI_MAX_REQUEST_BYTES:
+      GEMINI_REQUESTS_PER_MINUTE:
+      GEMINI_REQUESTS_PER_DAY:
+      GEMINI_TOKENS_PER_MINUTE:
+      GEMINI_MAX_CONCURRENT:
+      GEMINI_WARNING_FRACTION:
+      GROQ_REQUESTS_PER_MINUTE:
+      GROQ_REQUESTS_PER_DAY:
+      GROQ_TOKENS_PER_MINUTE:
+      GROQ_MAX_CONCURRENT:
+      GROQ_WARNING_FRACTION:
+      OPENAI_REQUESTS_PER_MINUTE:
+      OPENAI_REQUESTS_PER_DAY:
+      OPENAI_TOKENS_PER_MINUTE:
+      OPENAI_MAX_CONCURRENT:
+      OPENAI_WARNING_FRACTION:
+      # Existing third-provider quota settings remain effective during upgrades.
+      OPENROUTER_REQUESTS_PER_MINUTE:
+      OPENROUTER_REQUESTS_PER_DAY:
+      OPENROUTER_TOKENS_PER_MINUTE:
+      OPENROUTER_MAX_CONCURRENT:
+      OPENROUTER_WARNING_FRACTION:
+    secrets:
+      - gemini_api_key
+      - groq_api_key
+      - openai_api_key

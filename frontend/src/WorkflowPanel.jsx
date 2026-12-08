@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, Clock3, Code2, FileText, Layers3, LoaderCircle, Pencil, RefreshCw, Save, ScanText, ShieldCheck, Sparkles } from 'lucide-react';
+import { failureMessage } from './workflow-state.js';
 import { DAY_NAMES } from './timetable.js';
 import ConstraintEditor from './ConstraintEditor.jsx';
 import './workflow-panel.css';
@@ -15,37 +16,6 @@ const groups = {
   requirements: ['Lessons', 'requirement_id'], constraints: ['Rules', 'constraint_id'], time_slots: ['Time slots', 'slot_id'],
   classes: ['Classes', 'class_id'], teachers: ['Teachers', 'teacher_id'],
   rooms: ['Rooms', 'room_id'], subjects: ['Subjects', 'subject_id'],
-};
-const failureMessages = {
-  timeout: 'The model timed out.',
-  network_error: 'The connection to the provider was interrupted.',
-  rate_limit: 'The provider’s request limit was reached.',
-  local_rate_limit: 'This model has reached its request budget.',
-  admission_unavailable: 'Quota information is temporarily unavailable.',
-  provider_unavailable: 'The provider is temporarily unavailable.',
-  coordinator_busy: 'Other requests are in progress.',
-  configuration_error: 'Check the provider configuration.',
-  auth_error: 'The provider rejected the credentials.',
-  permission_denied: 'This account cannot access the selected model.',
-  model_unavailable: 'The configured model is unavailable.',
-  quota_exceeded: 'The provider account has reached its quota.',
-  request_budget_exceeded: 'The request exceeds the token budget.',
-  invalid_json: 'The model returned invalid JSON.',
-  invalid_schema: 'The model’s response does not match the timetable format.',
-  invalid_envelope: 'The provider returned an unexpected response format.',
-  incomplete_response: 'The model returned an incomplete response.',
-  output_truncated: 'The model’s response exceeded the length limit.',
-  provider_refusal: 'The provider declined the request.',
-  provider_error: 'The provider reported an error.',
-  http_error: 'The provider rejected the request.',
-  unsupported_encoding: 'This response encoding is unsupported.',
-  response_too_large: 'The response exceeded the size limit.',
-  input_too_large: 'The input exceeded the size limit.',
-  resource_limit: 'The timetable exceeds the processing limits.',
-  model_mismatch: 'The response belongs to a different model or version.',
-  invalid_request: 'The model received invalid input.',
-  invalid_response: 'The model returned an unexpected result for this operation.',
-  unexpected_error: 'The operation could not be completed.',
 };
 const quotaWarnings = {
   'Configured minute request budget is near its limit.': 'The per-minute request limit is almost reached.',
@@ -281,7 +251,7 @@ function DraftReview({ workspace, draftText, dirty, busy, onDraftChange, onSave 
 export default function WorkflowPanel({
   runtime, catalog, session, workspace, selectedModel, onSelectModel, prompt, onPromptChange,
   draftText, onDraftChange, dirty, busy, extractingModels, retry, quotaRemaining, lastAttempt, runtimeWarning,
-  onCreate, onExtract, onSave, onConfirm, onSolve, onVerify, onRefresh, onReload, onShowCalendar,
+  selectedExtraction, bulkExtractionIds, onCreate, onExtract, onExtractPending, onSave, onConfirm, onSolve, onVerify, onRefresh, onReload, onShowCalendar,
 }) {
   const id = useId();
   const model = catalog.find((item) => item.model_id === selectedModel);
@@ -289,8 +259,6 @@ export default function WorkflowPanel({
   const failedSolve = workspace?.status === 'FAILED' && workspace.snapshot;
   const solved = Boolean(workspace?.solution);
   const hasDraft = Boolean(workspace?.draft);
-  const pendingModels = catalog.filter((item) => !session?.models?.[item.model_id]?.draft);
-  const selectedNeedsExtraction = !hasDraft || (workspace.status === 'FAILED' && !workspace.snapshot && lastAttempt?.operation === 'extract');
   const extractingSelected = extractingModels?.includes(selectedModel);
   return <div className="wf">
     <Progress workspace={workspace} session={session} />
@@ -307,12 +275,18 @@ export default function WorkflowPanel({
           {!extractingSelected && <span className={'wf-state' + (failure ? ' wf-state-failed' : '')}>{statuses[workspace?.status] || statuses.PENDING}</span>}
         </div>
         {failure && !extractingSelected && <div role="alert" className="wf-alert wf-notes"><CircleAlert size={18} aria-hidden="true" /><div>
-          <strong>{failureMessages[failure.code] || failure.message}</strong>
+          <strong>{failureMessage(failure)}</strong>
           <small>{failure.code}{retry?.reusesResult && ' · The generated result is ready to resume.'}</small>
         </div></div>}
         <div className="wf-actions" aria-busy={busy}>
-          {selectedNeedsExtraction && <Button primary icon={ScanText} disabled={busy || !selectedModel || quotaRemaining > 0 || dirty} onClick={() => onExtract([selectedModel])}>Extract requirements</Button>}
-          {pendingModels.length > 0 && catalog.length > 1 && <Button icon={Layers3} disabled={busy} onClick={() => onExtract(pendingModels.map((item) => item.model_id))}>Extract for all models</Button>}
+          {selectedExtraction && <Button primary icon={selectedExtraction === 'extract' ? ScanText : RefreshCw}
+            disabled={busy || (selectedExtraction !== 'resume' && (quotaRemaining > 0 || dirty))}
+            onClick={onExtract}>
+            {selectedExtraction === 'resume' ? 'Resume extraction' : selectedExtraction === 'retry' ? 'Retry extraction' : 'Extract requirements'}
+          </Button>}
+          {bulkExtractionIds.length > 0 && catalog.length > 1 && <Button icon={Layers3} disabled={busy} onClick={onExtractPending}>
+            {bulkExtractionIds.length === catalog.length ? 'Extract for all models' : 'Extract pending models (' + bulkExtractionIds.length + ')'}
+          </Button>}
           {hasDraft && !workspace.snapshot && <Button primary icon={CheckCheck} disabled={busy || dirty} onClick={onConfirm}>Confirm requirements</Button>}
           {failedSolve ? <Button primary icon={RefreshCw} disabled={busy || (!retry?.reusesResult && dirty) || !retry?.eligible} onClick={onSolve}>
             {retry?.reusesResult ? 'Resume result' : 'Retry generation'}{retry?.remainingSeconds > 0 && ' (' + retry.remainingSeconds + ' s)'}

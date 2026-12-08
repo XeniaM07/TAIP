@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createApiClient } from './api.js';
-import { editorKey, modelCatalog, reconcileEditors, reconcileFailureTimes, runExclusive, runSessionOperation, runtimePrompt, solveRetryState } from './workflow-state.js';
+import { editorKey, extractionAction, failureMessage, remainingCooldown, modelCatalog, reconcileEditors, reconcileFailureTimes, runExclusive, runSessionOperation, runtimePrompt, solveRetryState } from './workflow-state.js';
 
 export const request = createApiClient({ baseUrl: import.meta.env.VITE_API_URL || '/api' });
 const segment = encodeURIComponent;
@@ -40,14 +40,27 @@ export function useWorkflow({ fresh }) {
   const editor = editors[currentEditorKey];
   const draftText = editor?.text || '';
   const dirty = Boolean(editor && editor.text !== editor.source);
-  const quotaRemaining = Math.max(0, Math.ceil((runtimeReceivedAt + (selected?.quota?.cooldown_seconds || 0) * 1000 - now) / 1000));
-  const retry = solveRetryState(workspace, { receivedAt: failureTimes[currentEditorKey]?.receivedAt, now, cooldownSeconds: selected?.quota?.cooldown_seconds, cooldownReceivedAt: runtimeReceivedAt });
+  function timingFor(model) {
+    return {
+      receivedAt: failureTimes[editorKey(session?.session_id, model?.model_id)]?.receivedAt,
+      now, cooldownSeconds: model?.quota?.cooldown_seconds, cooldownReceivedAt: runtimeReceivedAt,
+    };
+  }
+  const quotaRemaining = remainingCooldown(workspace, timingFor(selected));
+  const retry = solveRetryState(workspace, timingFor(selected));
+  const selectedExtraction = extractionAction(workspace);
+  const bulkExtractionIds = catalog.filter((model) => {
+    const candidate = session?.models?.[model.model_id];
+    return extractionAction(candidate) === 'extract' && !remainingCooldown(candidate, timingFor(model));
+  }).map((model) => model.model_id);
   const lastAttempt = workspace?.attempts?.at(-1);
 
   function acceptRuntime(result) {
     setRuntime(result);
     setRuntimeFailed(false);
-    setRuntimeReceivedAt(Date.now());
+    const receivedAt = Date.now();
+    setRuntimeReceivedAt(receivedAt);
+    setNow(receivedAt);
     setRuntimeWarning('');
     setSelectedModel((current) => current || result.models?.[0]?.model_id || '');
   }
@@ -100,6 +113,8 @@ export function useWorkflow({ fresh }) {
 
   async function action(operation, callback, affectedModels = [], resetModels = []) {
     return runExclusive(busyRef, async () => {
+      const refreshUsage = operation === 'refresh' || (operation === 'solve' && !retry.reusesResult)
+        || (operation === 'extract' && affectedModels.some(id => !session?.models[id]?.proposal));
       setPending({ operation, modelIds: affectedModels });
       setError(''); setNotice('');
       try {
@@ -109,14 +124,19 @@ export function useWorkflow({ fresh }) {
           isCurrent: () => !workspaceController.current.signal.aborted && activeSessionId.current === currentSessionId,
         });
         if (outcome.stale) return;
+        const failed = affectedModels.filter(id => outcome.session?.models[id]?.status === 'FAILED');
         if (outcome.session) {
-          acceptSession(outcome.session, outcome.error ? [] : resetModels);
-          if (!outcome.error) {
-            const failed = affectedModels.filter((id) => outcome.session.models[id]?.status === 'FAILED');
-            setNotice(failed.length ? 'Some models reported errors. See Requirements for details.' : completedMessages[operation]);
+          acceptSession(outcome.session, outcome.error ? [] : resetModels.filter(id => !failed.includes(id)));
+          if (!outcome.error && failed.length) {
+            setError(failed.map(id => {
+              const model = catalog.find(item => item.model_id === id);
+              return (model?.label || id) + ': ' + failureMessage(outcome.session.models[id].failure);
+            }).join(' '));
+          } else if (!outcome.error) {
+            setNotice(completedMessages[operation]);
           }
-          await refreshRuntime();
         }
+        if (refreshUsage) await refreshRuntime();
         if (outcome.error) {
           const err = outcome.error;
           const recoveryHint = outcome.session ? ' The session has been refreshed.'
@@ -124,7 +144,7 @@ export function useWorkflow({ fresh }) {
               : affectedModels.length > 0 ? ' Refresh the session before retrying.' : '';
           setError(`${err.message}${err.retryAfterSeconds != null ? ` Try again in ${err.retryAfterSeconds} s.` : ''}${recoveryHint}`);
         }
-        return Boolean(outcome.session && !outcome.error);
+        return Boolean(outcome.session && !outcome.error && !failed.length);
       } catch (err) {
         setError(`${err.message}${err.retryAfterSeconds != null ? ` Try again in ${err.retryAfterSeconds} s.` : ''}`);
       } finally { setPending(null); }
@@ -177,12 +197,19 @@ export function useWorkflow({ fresh }) {
   return {
     runtime, runtimeFailed, session, catalog, workspace, selectedModel, prompt, draftText, dirty, busy,
     extractingModels: pending?.operation === 'extract' ? pending.modelIds : null,
-    retry, quotaRemaining, lastAttempt, runtimeWarning, error, notice,
+    retry, quotaRemaining, selectedExtraction, bulkExtractionIds, lastAttempt, runtimeWarning, error, notice,
     clearMessage: () => { setNotice(''); setError(''); },
     onSelectModel: setSelectedModel, onPromptChange: changePrompt, onDraftChange: changeDraft,
     onReload: reloadCatalog,
     onCreate: () => action('create', createSession),
-    onExtract: ids => action('extract', () => extract(ids), ids, ids),
+    onExtract: () => {
+      if (!selectedExtraction || (selectedExtraction !== 'resume' && (quotaRemaining > 0 || dirty))) return;
+      const ids = [selectedModel];
+      return action('extract', () => extract(ids), ids, selectedExtraction === 'resume' ? [] : ids);
+    },
+    onExtractPending: () => {
+      if (bulkExtractionIds.length) return action('extract', () => extract(bulkExtractionIds), bulkExtractionIds, bulkExtractionIds);
+    },
     onSave: () => action('save', saveDraft, [selectedModel], [selectedModel]),
     onConfirm: () => action('confirm', () => modelAction('confirm'), [selectedModel]),
     onSolve: () => action('solve', () => modelAction('solve'), [selectedModel]),

@@ -14,7 +14,7 @@ from taip.ai_integration.rate_limits import QuotaSnapshot, RateLimiter, RateLimi
 from taip.ai_integration.providers import (
     GeminiTimetableAdapter,
     GroqTimetableAdapter,
-    OpenRouterTimetableAdapter,
+    OpenAITimetableAdapter,
 )
 from taip.common.timetable_protocols import AIProviderPort
 
@@ -63,18 +63,18 @@ class GroqTimetableAdapterCreator(TimetableAdapterCreator):
         return GroqTimetableAdapter(self._config, self._transport, observer=self._observer, limiter=self._limiter)
 
 
-class OpenRouterTimetableAdapterCreator(TimetableAdapterCreator):
+class OpenAITimetableAdapterCreator(TimetableAdapterCreator):
     __slots__ = ()
-    _provider_kind = ProviderKind.OPENROUTER
+    _provider_kind = ProviderKind.OPENAI
 
-    def create_adapter(self) -> OpenRouterTimetableAdapter:
-        return OpenRouterTimetableAdapter(self._config, self._transport, observer=self._observer, limiter=self._limiter)
+    def create_adapter(self) -> OpenAITimetableAdapter:
+        return OpenAITimetableAdapter(self._config, self._transport, observer=self._observer, limiter=self._limiter)
 
 
 _CREATOR_TYPES: Mapping[ProviderKind, type[TimetableAdapterCreator]] = MappingProxyType({
     ProviderKind.GEMINI: GeminiTimetableAdapterCreator,
     ProviderKind.GROQ: GroqTimetableAdapterCreator,
-    ProviderKind.OPENROUTER: OpenRouterTimetableAdapterCreator,
+    ProviderKind.OPENAI: OpenAITimetableAdapterCreator,
 })
 
 
@@ -119,9 +119,10 @@ class AIProviderFactory:
             creators[config.model_id] = _CREATOR_TYPES[config.provider](
                 config, transport, observer=observer, limiter=self._limiter,
             )
+            provider_label = "OpenAI" if config.provider is ProviderKind.OPENAI else config.provider.value.title()
             catalog.append({
                 "model_id": config.model_id,
-                "label": f"{config.provider.value.title()} · {config.api_model_id}",
+                "label": f"{provider_label} · {config.api_model_id}",
                 "provider": config.provider.value,
                 "requested_model_id": config.api_model_id,
                 "limits": asdict(config.rate_limits),

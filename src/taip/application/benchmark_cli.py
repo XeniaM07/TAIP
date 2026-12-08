@@ -11,7 +11,7 @@ from taip.mathematical_verification.timetable_verifier import TimetableVerifier
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", action="append", choices=[case.case_id for case in PILOT_CASES])
-    parser.add_argument("--live", action="append", choices=["gemini", "groq", "openrouter"],
+    parser.add_argument("--live", action="append", choices=["gemini", "groq", "openai"],
                         help="Run the chosen live provider (two API calls per case).")
     args = parser.parse_args()
     cases = [case for case in PILOT_CASES if not args.case or case.case_id in args.case]

@@ -62,6 +62,7 @@ class ResponseSchemaTests(unittest.TestCase):
         self.assertEqual(len(branches), 9)
         actual = {}
         for branch in branches:
+            self.assertEqual(next(iter(branch["properties"])), "type")
             tag = branch["properties"]["type"]["enum"]
             self.assertEqual(len(tag), 1)
             parameters = branch["properties"]["parameters"]

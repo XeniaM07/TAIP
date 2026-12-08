@@ -59,7 +59,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertEqual(catalog["mode"], "live")
             self.assertIsNone(catalog["demo_prompt"])
             self.assertEqual(set(catalog), {"mode", "models", "demo_prompt"})
-            self.assertEqual([item["model_id"] for item in catalog["models"]], ["logical-gemini", "logical-groq", "logical-openrouter"])
+            self.assertEqual([item["model_id"] for item in catalog["models"]], ["logical-gemini", "logical-groq", "logical-openai"])
             item = catalog["models"][0]
             self.assertEqual(set(item), {"model_id", "label", "provider", "requested_model_id", "limits", "quota", "warnings"})
             self.assertEqual(item["requested_model_id"], "vendor/exact-gemini")
@@ -68,7 +68,7 @@ class RuntimeCompositionTests(unittest.TestCase):
             self.assertNotIn("fake-private", json.dumps(catalog))
             self.assertNotIn("quota_key", json.dumps(catalog))
             self.assertEqual(transport.calls, [])
-            self.assertEqual(set(runtime.workflow.create_session("live").models), {"logical-gemini", "logical-groq", "logical-openrouter"})
+            self.assertEqual(set(runtime.workflow.create_session("live").models), {"logical-gemini", "logical-groq", "logical-openai"})
         finally:
             runtime.close()
         self.assertEqual(transport.closed, 0)

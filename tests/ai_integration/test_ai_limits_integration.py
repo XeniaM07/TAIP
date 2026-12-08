@@ -102,7 +102,7 @@ class AILimitsIntegrationTests(unittest.TestCase):
         self.assertEqual(caught.exception.raw_response, raw)
 
     def test_environment_controls_are_explicit_and_validated(self):
-        env = {name: value for prefix in ("GEMINI", "GROQ", "OPENROUTER") for name, value in (
+        env = {name: value for prefix in ("GEMINI", "GROQ", "OPENAI") for name, value in (
             (prefix + "_API_KEY", "fake-key"), (prefix + "_MODEL", "exact-model"),
         )}
         env |= {"GROQ_REQUESTS_PER_MINUTE": "3", "GROQ_REQUESTS_PER_DAY": "20", "GROQ_TOKENS_PER_MINUTE": "50000",

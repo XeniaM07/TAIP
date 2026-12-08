@@ -35,9 +35,10 @@ def _record_schema(
 ) -> dict[str, object]:
     hints = get_type_hints(record_type)
     replacements = overrides or {}
-    return _object_schema({
-        field.name: replacements[field.name] if field.name in replacements else _schema(hints[field.name])
-        for field in fields(record_type)
+    # Put explicit discriminator fields first in each structured-output union branch.
+    return _object_schema(replacements | {
+        field.name: _schema(hints[field.name])
+        for field in fields(record_type) if field.name not in replacements
     })
 
 

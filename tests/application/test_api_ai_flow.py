@@ -27,7 +27,7 @@ class ProviderWire:
     def __call__(self, request):
         body = json.loads(request.content)
         gemini = request.url.host == "generativelanguage.googleapis.com"
-        kind = "gemini" if gemini else "groq" if request.url.host == "api.groq.com" else "openrouter"
+        kind = {"generativelanguage.googleapis.com": "gemini", "api.groq.com": "groq", "api.openai.com": "openai"}[request.url.host]
         user = body["contents"][0]["parts"][0]["text"] if gemini else body["messages"][-1]["content"]
         operation = "extract" if "prompt" in json.loads(user) else "solve"
         with self.lock:
@@ -78,7 +78,7 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(extracted.status_code, 200, extracted.text)
             self.assertEqual(extracted.json()["status"], "DRAFT")
             self.assertEqual(len(wire.requests), 3)
-            for model_id in ("gemini", "groq", "openrouter"):
+            for model_id in ("gemini", "groq", "openai"):
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)
@@ -92,7 +92,7 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["status"], "COMPLETED")
             self.assertEqual(len(wire.requests), 6)
             await client.post(f"/api/sessions/{session_id}/extract")
-            for model_id in ("gemini", "groq", "openrouter"):
+            for model_id in ("gemini", "groq", "openai"):
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)

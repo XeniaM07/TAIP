@@ -54,7 +54,7 @@ from taip.orchestration.timetable_execution import InlineAIExecution
 
 logger = logging.getLogger(__name__)
 
-MOCK_MODEL_IDS = ("gemini-mock", "groq-llama-mock", "openrouter-qwen-mock")
+MOCK_MODEL_IDS = ("gemini-mock", "groq-llama-mock", "openai-mock")
 _MOCK_LEGACY_DEMO_PROMPT = (
     "Demonstrație TAIP cu date explicite: clasa Clasa 1 are 24 de elevi și clasa Clasa 2 are 22 de elevi. "
     "Disciplina este Matematică. Profesorul Profesor 1 predă la Clasa 1, iar Profesorul 2 predă la Clasa 2; "
@@ -375,7 +375,7 @@ class WorkflowService:
         session = self.sessions.get(session_id)
         if model_ids is not None and (type(model_ids) is not list or any(type(item) is not str for item in model_ids)):
             raise ValueError("Choose a list of configured models.")
-        targets = list(session.models) if not model_ids else model_ids.copy()
+        targets = list(session.models) if model_ids is None else model_ids.copy()
         if len(set(targets)) != len(targets):
             raise ValueError("Choose unique models.")
         # Validate the entire request and capacity before invoking any provider.

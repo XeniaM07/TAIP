@@ -89,8 +89,8 @@ Save-TaipLauncherDiagnostics -Docker ([pscustomobject]@{}) -ComposeArguments @('
     def test_saved_diagnostics_respect_utf8_byte_limit_and_preserve_latest_failure(self):
         result = self.exercise(r"""
 function Invoke-TaipDocker { param($Docker,$Arguments,$TimeoutSeconds) [pscustomobject]@{ExitCode=0;StdOut='runtime-current';StdErr=''} }
-$configuration=[pscustomobject]@{Values=@{OPENROUTER_API_KEY='synthetic-openrouter-private-value'}}
-$output=(([string][char]0x0103)*50000) + "`nlast-native-build-error synthetic-openrouter-private-value"
+$configuration=[pscustomobject]@{Values=@{OPENAI_API_KEY='synthetic-openai-private-value'}}
+$output=(([string][char]0x0103)*50000) + "`nlast-native-build-error synthetic-openai-private-value"
 Save-TaipLauncherDiagnostics -Docker ([pscustomobject]@{}) -ComposeArguments @('compose') -PrivateDirectory $env:TAIP_TEST_PRIVATE -Configuration $configuration -AdditionalOutput $output
 $path=Join-Path $env:TAIP_TEST_PRIVATE 'launcher.log'
 @{Bytes=([IO.File]::ReadAllBytes($path).Length); Text=[IO.File]::ReadAllText($path)}
@@ -99,7 +99,7 @@ $path=Join-Path $env:TAIP_TEST_PRIVATE 'launcher.log'
         self.assertIn("last-native-build-error", result["Text"])
         self.assertIn("runtime-current", result["Text"])
         self.assertIn("[redacted]", result["Text"])
-        self.assertNotIn("synthetic-openrouter-private-value", result["Text"])
+        self.assertNotIn("synthetic-openai-private-value", result["Text"])
         self.assertNotIn("\ufffd", result["Text"])
 
 

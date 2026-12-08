@@ -16,7 +16,10 @@ from taip.ai_integration.rate_limits import RateLimitPolicy
 class ProviderKind(str, Enum):
     GEMINI = "gemini"
     GROQ = "groq"
-    OPENROUTER = "openrouter"
+    OPENAI = "openai"
+
+
+GROQ_GPT_OSS_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 
 
 def _require_string(value: object, name: str) -> str:
@@ -104,8 +107,10 @@ def _number_option(
         raise AIConfigurationError(name) from None
 
 
-def _schema_option(environment: Mapping[str, str], name: str) -> bool:
-    value = environment.get(name, "false")
+def _schema_option(environment: Mapping[str, str], name: str, *, default: bool) -> bool:
+    if name not in environment:
+        return default
+    value = environment[name]
     if not isinstance(value, str) or value not in ("true", "false"):
         raise AIConfigurationError(name)
     return value == "true"
@@ -113,17 +118,23 @@ def _schema_option(environment: Mapping[str, str], name: str) -> bool:
 
 def _rate_policy(environment: Mapping[str, str], prefix: str) -> RateLimitPolicy:
     defaults = RateLimitPolicy()
-    controls = {
-        name: _number_option(environment, f"{prefix}_{name.upper()}", getattr(defaults, name), convert)
-        for name, convert in (
-            ("requests_per_minute", int), ("requests_per_day", int),
-            ("tokens_per_minute", int), ("max_concurrent", int), ("warning_fraction", float),
-        )
-    }
+    controls = {}
+    option_names = {}
+    for name, convert in (
+        ("requests_per_minute", int), ("requests_per_day", int),
+        ("tokens_per_minute", int), ("max_concurrent", int), ("warning_fraction", float),
+    ):
+        option = f"{prefix}_{name.upper()}"
+        if prefix == "OPENAI" and option not in environment:
+            legacy_option = f"OPENROUTER_{name.upper()}"
+            if legacy_option in environment:
+                option = legacy_option
+        option_names[name] = option
+        controls[name] = _number_option(environment, option, getattr(defaults, name), convert)
     try:
         return RateLimitPolicy(**controls)
     except AIConfigurationError as error:
-        raise AIConfigurationError(f"{prefix}_{error.field.upper()}") from None
+        raise AIConfigurationError(option_names[error.field]) from None
 
 
 def load_provider_configs(
@@ -178,7 +189,11 @@ def load_provider_configs(
         else:
             api_key = _require_string(source.get(key_name), key_name)
         api_model_id = _require_string(source.get(f"{prefix}_MODEL"), f"{prefix}_MODEL")
-        use_json_schema = _schema_option(source, f"{prefix}_JSON_SCHEMA")
+        use_json_schema = _schema_option(
+            source, f"{prefix}_JSON_SCHEMA",
+            default=(provider is ProviderKind.GROQ and api_model_id in GROQ_GPT_OSS_MODELS
+                     or provider is ProviderKind.OPENAI and api_model_id == "gpt-6-luna"),
+        )
         rate_limits = _rate_policy(source, prefix)
         try:
             config = ProviderConfig(

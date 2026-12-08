@@ -3,7 +3,7 @@ export function runtimePrompt(runtime) {
 }
 
 export function modelCatalog(runtime, session) {
-  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openrouter-qwen-mock': 'OpenRouter' };
+  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI' };
   function displayName(id, label) {
     if (label && label !== id) return label;
     return runtime?.mode === 'mock' && Object.hasOwn(mockLabels, id) ? mockLabels[id] : id;
@@ -53,17 +53,69 @@ export function comparisonRows(catalog, session, comparison) {
   }));
 }
 
-export function solveRetryState(workspace, { receivedAt = 0, now = Date.now(), cooldownSeconds = 0, cooldownReceivedAt = 0 } = {}) {
+const failureMessages = {
+  timeout: 'The model timed out.',
+  network_error: 'The connection to the provider was interrupted.',
+  rate_limit: 'The provider’s request limit was reached.',
+  local_rate_limit: 'This model has reached its request budget.',
+  admission_unavailable: 'Quota information is temporarily unavailable.',
+  provider_unavailable: 'The provider is temporarily unavailable. Try again later.',
+  coordinator_busy: 'Other requests are in progress.',
+  configuration_error: 'Check the provider configuration.',
+  auth_error: 'The provider rejected the credentials.',
+  permission_denied: 'This account cannot access the selected model.',
+  model_unavailable: 'The configured model is unavailable.',
+  quota_exceeded: 'The provider account has reached its quota. Check the account’s usage limits.',
+  credit_balance_exhausted: 'The OpenAI API account has no prepaid credits. Add credits to resume.',
+  spend_limit_exceeded: 'The OpenAI API spend limit has been reached. Check the project’s billing limits.',
+  request_budget_exceeded: 'The request exceeds the token budget.',
+  invalid_json: 'The model returned invalid JSON.',
+  invalid_schema: 'The model’s response does not match the timetable format.',
+  invalid_envelope: 'The provider returned an unexpected response format.',
+  incomplete_response: 'The model returned an incomplete response.',
+  output_truncated: 'The model’s response exceeded the length limit.',
+  provider_refusal: 'The provider declined the request.',
+  provider_error: 'The provider reported an error.',
+  http_error: 'The provider rejected the request.',
+  unsupported_encoding: 'This response encoding is unsupported.',
+  response_too_large: 'The response exceeded the size limit.',
+  input_too_large: 'The input exceeded the size limit.',
+  resource_limit: 'The timetable exceeds the processing limits.',
+  model_mismatch: 'The response belongs to a different model or version.',
+  invalid_request: 'The model received invalid input.',
+  invalid_response: 'The model returned an unexpected result for this operation.',
+  unexpected_error: 'The operation could not be completed.',
+};
+export function failureMessage(failure) {
+  return Object.hasOwn(failureMessages, failure?.code) ? failureMessages[failure.code] : failureMessages.unexpected_error;
+}
+
+export function remainingCooldown(workspace, { receivedAt = 0, now = Date.now(), cooldownSeconds = 0, cooldownReceivedAt = 0 } = {}) {
+  const waitUntil = (seconds, start) => Number.isFinite(seconds) && seconds > 0 ? start + seconds * 1000 : 0;
+  const expires = Math.max(waitUntil(workspace?.failure?.retry_after_seconds, receivedAt), waitUntil(cooldownSeconds, cooldownReceivedAt));
+  return Math.max(0, Math.ceil((expires - now) / 1000));
+}
+
+export function extractionAction(workspace) {
+  if (!workspace || workspace.snapshot) return null;
+  if (workspace.status === 'PENDING' && !workspace.failure && !workspace.proposal && !workspace.draft
+      && !workspace.attempts?.length && !workspace.history_counts?.attempts) return 'extract';
+  if (workspace.status !== 'FAILED') return null;
+  if (workspace.proposal && (!workspace.draft || workspace.attempts?.at(-1)?.operation === 'extract')) return 'resume';
+  return !workspace.proposal && !workspace.draft ? 'retry' : null;
+}
+
+export function solveRetryState(workspace, timing) {
   const reusesResult = workspace?.status === 'FAILED' && Boolean(workspace.snapshot?.snapshot_id)
     && workspace.solution?.snapshot_id === workspace.snapshot.snapshot_id;
   if (reusesResult) return { eligible: true, remainingSeconds: 0, reusesResult: true };
   const attempt = workspace?.attempts?.at(-1);
-  const retrySeconds = Number.isFinite(workspace?.failure?.retry_after_seconds) ? Math.max(0, workspace.failure.retry_after_seconds) : 0;
-  const quotaSeconds = Number.isFinite(cooldownSeconds) ? Math.max(0, cooldownSeconds) : 0;
-  const remainingSeconds = Math.max(0, Math.ceil((Math.max(receivedAt + retrySeconds * 1000, cooldownReceivedAt + quotaSeconds * 1000) - now) / 1000));
+  const remainingSeconds = remainingCooldown(workspace, timing);
   const matchingAttempt = attempt?.operation !== 'solve' || attempt.snapshot_id === workspace?.snapshot?.snapshot_id;
+  const canRetry = workspace?.failure?.retryable === true ||
+    ['credit_balance_exhausted', 'spend_limit_exceeded', 'quota_exceeded'].includes(workspace?.failure?.code);
   const eligible = workspace?.status === 'FAILED' && Boolean(workspace.snapshot?.snapshot_id) && !workspace.solution
-    && workspace.failure?.retryable === true && matchingAttempt && remainingSeconds === 0;
+    && canRetry && matchingAttempt && remainingSeconds === 0;
   return { eligible, remainingSeconds, reusesResult: false };
 }
 

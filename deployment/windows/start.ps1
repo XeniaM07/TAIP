@@ -250,7 +250,7 @@ function Save-TaipLauncherDiagnostics {
             $text += "`nContainer diagnostics were unavailable."
         }
         if ($Configuration -and $Configuration.Values) {
-            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY')) {
+            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY')) {
                 $value = [string]$Configuration.Values[$name]
                 if ($value) { $text = $text.Replace($value, '[redacted]') }
             }

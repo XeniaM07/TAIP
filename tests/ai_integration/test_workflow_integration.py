@@ -81,7 +81,7 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
             requests.append(request)
             if request.url.host == "api.groq.com":
                 raise httpx.ReadTimeout("private network details", request=request)
-            kind = ProviderKind.GEMINI if request.url.host == "generativelanguage.googleapis.com" else ProviderKind.OPENROUTER
+            kind = ProviderKind.GEMINI if request.url.host == "generativelanguage.googleapis.com" else ProviderKind.OPENAI
             return httpx.Response(200, json=completion(kind, EXTRACTION_RESPONSE))
 
         transport = HTTPJSONTransport(transport=httpx.MockTransport(handler))
@@ -93,7 +93,7 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
             service.extract(session.session_id)
         self.assertEqual(len(requests), 3)
         self.assertEqual(session.models["gemini"].status, WorkflowStatus.DRAFT)
-        self.assertEqual(session.models["openrouter"].status, WorkflowStatus.DRAFT)
+        self.assertEqual(session.models["openai"].status, WorkflowStatus.DRAFT)
         self.assertEqual(session.models["groq"].status, WorkflowStatus.FAILED)
         self.assertEqual([record.outcome for record in records], ["success", "error", "success"])
         self.assertEqual(records[1].error_code, "timeout")
@@ -148,7 +148,7 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
             kind = {
                 "generativelanguage.googleapis.com": ProviderKind.GEMINI,
                 "api.groq.com": ProviderKind.GROQ,
-                "openrouter.ai": ProviderKind.OPENROUTER,
+                "api.openai.com": ProviderKind.OPENAI,
             }[request.url.host]
             with lock:
                 requests.append(request)

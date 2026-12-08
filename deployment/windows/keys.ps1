@@ -2,8 +2,8 @@
 
 function Get-TaipProviderFieldNames {
     return @(
-        'GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY',
-        'GEMINI_MODEL', 'GROQ_MODEL', 'OPENROUTER_MODEL'
+        'GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY',
+        'GEMINI_MODEL', 'GROQ_MODEL', 'OPENAI_MODEL'
     )
 }
 
@@ -12,7 +12,7 @@ function Get-TaipProviderModelDefaults {
     return @{
         GEMINI_MODEL = 'gemini-3.5-flash-lite'
         GROQ_MODEL = 'openai/gpt-oss-120b'
-        OPENROUTER_MODEL = 'qwen/qwen3.7-flash'
+        OPENAI_MODEL = 'gpt-6-luna'
     }
 }
 
@@ -98,13 +98,15 @@ function Get-TaipKeyConfiguration {
     $seen = @{}
     $values = @{}
     $requestedMode = ''
+    $hasRetiredKey = $false
     foreach ($line in [System.Text.RegularExpressions.Regex]::Split($text, '\r\n|\n|\r')) {
         $trimmed = $line.Trim()
         if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) { continue }
         $separator = $trimmed.IndexOf('=')
         if ($separator -le 0) { throw 'Invalid Desktop keys line. Use NAME=value.' }
         $name = $trimmed.Substring(0, $separator).Trim()
-        if ($name -cne 'MODE' -and $fields -cnotcontains $name) {
+        $retiredField = $name -cin @('OPENROUTER_API_KEY', 'OPENROUTER_MODEL')
+        if ($name -cne 'MODE' -and $fields -cnotcontains $name -and -not $retiredField) {
             throw 'The Desktop keys file contains an unknown field.'
         }
         if ($seen.ContainsKey($name)) { throw "Duplicate field $name in Desktop keys." }
@@ -115,6 +117,11 @@ function Get-TaipKeyConfiguration {
             if (($first -eq [char]34 -or $first -eq [char]39) -and $value[$value.Length - 1] -eq $first) {
                 $value = $value.Substring(1, $value.Length - 2)
             }
+        }
+        if ($retiredField) {
+            # Recognize an older live file while keeping its credential out of the active configuration.
+            if ($name -ceq 'OPENROUTER_API_KEY' -and $value.Length -gt 0) { $hasRetiredKey = $true }
+            continue
         }
         if ($name -ceq 'MODE') {
             if ($value -cne 'mock' -and $value -cne 'live') { throw 'MODE must be mock or live.' }
@@ -140,7 +147,7 @@ function Get-TaipKeyConfiguration {
                 }
             }
         }
-        elseif ($requestedMode -eq 'live' -or $present.Count -gt 0) {
+        elseif ($requestedMode -eq 'live' -or $present.Count -gt 0 -or $hasRetiredKey) {
             throw ('Complete all three provider API keys or set MODE=mock. Missing fields: ' + ($missing -join ', ') + '.')
         }
     }
@@ -160,13 +167,13 @@ function New-TaipKeyTemplate {
         '# Leave the three keys blank for mock mode, or fill all three for live mode.',
         '# Optional MODE=mock forces mock mode; MODE=live requires all three keys.',
         '# Live requests may incur provider charges. Startup never performs generation.',
-        'GEMINI_API_KEY=', 'GROQ_API_KEY=', 'OPENROUTER_API_KEY=',
+        'GEMINI_API_KEY=', 'GROQ_API_KEY=', 'OPENAI_API_KEY=',
         '',
         '# Optional model overrides; uncomment a line to change its project default.',
         '# Availability and pricing depend on your provider accounts.',
         ('# GEMINI_MODEL=' + $defaults['GEMINI_MODEL']),
         ('# GROQ_MODEL=' + $defaults['GROQ_MODEL']),
-        ('# OPENROUTER_MODEL=' + $defaults['OPENROUTER_MODEL']), ''
+        ('# OPENAI_MODEL=' + $defaults['OPENAI_MODEL']), ''
     ) -join "`n"
     $encoding = New-Object System.Text.UTF8Encoding($false, $true)
     $stream = $null
@@ -200,7 +207,17 @@ function Write-TaipPrivateTextIfChanged {
             }
             if ($same) { return }
         }
-        [System.IO.File]::WriteAllBytes($Path, $bytes)
+        $stagedPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ([System.IO.Path]::GetRandomFileName())
+        try {
+            [System.IO.File]::WriteAllBytes($stagedPath, $bytes)
+            if ([System.IO.File]::Exists($Path)) {
+                [System.IO.File]::Replace($stagedPath, $Path, [System.Management.Automation.Language.NullString]::Value)
+            } else {
+                [System.IO.File]::Move($stagedPath, $Path)
+            }
+        } finally {
+            if ([System.IO.File]::Exists($stagedPath)) { [System.IO.File]::Delete($stagedPath) }
+        }
     }
     catch { throw 'Cannot write the private provider configuration. Check its directory permissions.' }
 }
@@ -234,7 +251,18 @@ function Write-TaipProviderConfiguration {
     }
     catch { throw 'Cannot create the private provider directory. Check its path and permissions.' }
     $lines = @('# Private provider file paths and exact model IDs. No credential values.')
-    foreach ($provider in @('GEMINI', 'GROQ', 'OPENROUTER')) {
+    # Keep operator limits when refreshing generated model IDs and secret file paths.
+    if ([System.IO.File]::Exists($environmentPath)) {
+        $globalControl = 'TAIP_AI_(?:TIMEOUT_SECONDS|TEMPERATURE|MAX_(?:OUTPUT_TOKENS|RESPONSE_BYTES|PROMPT_BYTES|INPUT_BYTES|REQUEST_BYTES))'
+        $providerQuota = '(?:GEMINI|GROQ|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
+        $providerSchema = '(?:GEMINI|GROQ|OPENAI)_JSON_SCHEMA'
+        foreach ($line in [System.IO.File]::ReadLines($environmentPath)) {
+            if ($line -cmatch "^\s*(?:export\s+)?(?:$globalControl|$providerQuota|$providerSchema)\s*=") {
+                $lines += $line
+            }
+        }
+    }
+    foreach ($provider in @('GEMINI', 'GROQ', 'OPENAI')) {
         $keyPath = [System.IO.Path]::Combine($keyDirectory, $provider.ToLowerInvariant() + '-api-key.txt')
         Write-TaipPrivateTextIfChanged -Path $keyPath -Text $Configuration.Values[$provider + '_API_KEY']
         $lines += $provider + '_API_KEY_FILE=' + (ConvertTo-TaipProviderDotenvValue -Value $keyPath.Replace('\', '/'))

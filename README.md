@@ -4,7 +4,7 @@ TrustTable is a school timetable studio built for the **AI-Assisted Mathematical
 
 ## Scope
 
-The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenRouter. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
+The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenAI. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
 
 ## Requirements
 
@@ -74,6 +74,10 @@ docker compose up --build
 ```
 
 Open `http://localhost:8081` for the React app and `http://localhost:8000/docs` for the API. The `web` container serves the built React app and proxies `/api` to FastAPI. Stop the services with `Ctrl+C`; use `docker compose down` to remove the stopped containers and network.
+
+For live Docker runs, copy [the provider configuration example](deployment/providers.env.example) outside the checkout. Set each key file path to an absolute path on the Docker host. Start the local stack with `docker compose --env-file <private-provider-env> -f compose.yaml -f compose.local.ai.yaml up --build`. The protected stack uses `compose.public.yaml` and `compose.public.ai.yaml`, with the private `public.env` loaded before the provider environment file.
+
+The Windows launcher reads `keys` (or `keys.txt`) on the Desktop. Supply `GEMINI_API_KEY`, `GROQ_API_KEY`, and `OPENAI_API_KEY` for live mode. OpenAI uses `gpt-6-luna` by default. When upgrading an existing Desktop file, add the direct OpenAI credential under `OPENAI_API_KEY` and use `OPENAI_MODEL` for an optional override. Existing Gemini and Groq settings still apply. The private `providers.env` supports request, token and concurrency limits for each provider. Existing `OPENROUTER_` quota settings apply to the OpenAI workspace until you set the corresponding `OPENAI_` limits.
 
 ### Architecture and monitoring
 

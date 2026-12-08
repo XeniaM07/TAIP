@@ -24,7 +24,7 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         counts, lock = Counter(), Lock()
         def provider_wire(request):
             kind = {"generativelanguage.googleapis.com": ProviderKind.GEMINI,
-                    "api.groq.com": ProviderKind.GROQ, "openrouter.ai": ProviderKind.OPENROUTER}[request.url.host]
+                    "api.groq.com": ProviderKind.GROQ, "api.openai.com": ProviderKind.OPENAI}[request.url.host]
             with lock:
                 counts[kind.value] += 1
                 count = counts[kind.value]

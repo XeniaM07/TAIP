@@ -13,7 +13,7 @@ class SecretFileTests(unittest.TestCase):
     def test_explicit_file_keys_load_without_mutating_environment(self):
         with TemporaryDirectory() as directory:
             environment = provider_environment()
-            for provider in ("GEMINI", "GROQ", "OPENROUTER"):
+            for provider in ("GEMINI", "GROQ", "OPENAI"):
                 key = environment.pop(provider + "_API_KEY")
                 file = Path(directory) / provider
                 file.write_text(key + "\n", encoding="utf-8")

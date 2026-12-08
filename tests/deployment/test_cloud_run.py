@@ -18,7 +18,7 @@ class CloudRunTests(unittest.TestCase):
             (frontend / "index.html").write_text("<h1>TAIP</h1>", encoding="utf-8")
             model_environment = {
                 name: value
-                for provider in ("GEMINI", "GROQ", "OPENROUTER")
+                for provider in ("GEMINI", "GROQ", "OPENAI")
                 for name, value in ((f"{provider}_MODEL", "test-model"), (f"{provider}_API_KEY", "fake-test-key"))
             }
             with patch.dict(os.environ, {

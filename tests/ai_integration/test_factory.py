@@ -38,7 +38,7 @@ class ProviderFactoryTests(unittest.TestCase):
         return (
             (ProviderKind.GEMINI, self.factory.GeminiTimetableAdapterCreator, self.providers.GeminiTimetableAdapter),
             (ProviderKind.GROQ, self.factory.GroqTimetableAdapterCreator, self.providers.GroqTimetableAdapter),
-            (ProviderKind.OPENROUTER, self.factory.OpenRouterTimetableAdapterCreator, self.providers.OpenRouterTimetableAdapter),
+            (ProviderKind.OPENAI, self.factory.OpenAITimetableAdapterCreator, self.providers.OpenAITimetableAdapter),
         )
 
     def test_abstract_creator_cannot_be_instantiated(self):
@@ -78,7 +78,9 @@ class ProviderFactoryTests(unittest.TestCase):
             tuple(configuration(kind) for kind in ProviderKind), transport=self.transport,
         )
         self.assertIsInstance(factory, AIProviderFactoryPort)
-        self.assertEqual(factory.MODEL_IDS, ("gemini", "groq", "openrouter"))
+        self.assertEqual(factory.MODEL_IDS, ("gemini", "groq", "openai"))
+        labels = [model["label"] for model in factory.model_catalog()]
+        self.assertEqual(labels, ["Gemini · vendor/exact-gemini", "Groq · vendor/exact-groq", "OpenAI · vendor/exact-openai"])
         for kind, _, adapter_type in self.creator_pairs():
             with self.subTest(provider=kind):
                 adapter = factory.get_provider(kind.value)
@@ -147,11 +149,11 @@ class ProviderFactoryTests(unittest.TestCase):
         self.assertEqual(self.transport.calls, [])
 
     def test_factory_copies_input_members_and_consumes_a_single_pass_iterable(self):
-        configs = [configuration(ProviderKind.OPENROUTER)]
+        configs = [configuration(ProviderKind.OPENAI)]
         factory = self.factory.AIProviderFactory(iter(configs), transport=self.transport)
         configs.clear()
-        self.assertEqual(factory.MODEL_IDS, ("openrouter",))
-        self.assertEqual(factory.get_provider("openrouter").model_id, "openrouter")
+        self.assertEqual(factory.MODEL_IDS, ("openai",))
+        self.assertEqual(factory.get_provider("openai").model_id, "openai")
 
 
 if __name__ == "__main__":
