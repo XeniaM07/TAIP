@@ -43,7 +43,7 @@ export function Sidebar({ page, onNavigate, verification, isExample, closeMenu, 
   </aside>;
 }
 
-export function Topbar({ page, runtime, runtimeFailed, onNew, busy, onOpenMenu, menuOpen, openerRef }) {
+export function Topbar({ page, runtime, runtimeFailed, onNew, onOpenMenu, menuOpen, openerRef }) {
   const mode = runtime?.mode;
   const status = mode === 'live' ? 'Live AI' : mode === 'mock' ? 'Demo mode'
     : mode ? 'Model configured' : runtimeFailed ? 'Service unavailable' : 'Connecting…';
@@ -51,7 +51,7 @@ export function Topbar({ page, runtime, runtimeFailed, onNew, busy, onOpenMenu, 
     <div className="topbar-path"><button className="mobile-toggle icon-btn" type="button" ref={openerRef} aria-controls="studio-sidebar" aria-expanded={menuOpen} aria-label="Open menu" onClick={onOpenMenu}><Menu size={21}/></button>
       <Layers3 size={18} aria-hidden="true" /><span className="topbar-product">TrustTable</span><ChevronRight size={13} aria-hidden="true" /><strong>{pages[page].label}</strong></div>
     <div className="topbar-actions"><span title={status} className={'mode-pill ' + (mode ? 'connected' : '')}><i />{status}</span>
-      <button type="button" className="new-session" onClick={onNew} disabled={busy}><Plus size={16} aria-hidden="true" />New session</button></div>
+      <button type="button" className="new-session" onClick={onNew}><Plus size={16} aria-hidden="true" />New session</button></div>
   </header>;
 }
 

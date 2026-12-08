@@ -14,13 +14,14 @@ const completedMessages = {
   refresh: 'Session refreshed.',
 };
 
-export function useWorkflow() {
+export function useWorkflow({ fresh }) {
+  const workspaceController = useRef(null);
   const [runtime, setRuntime] = useState(null);
   const [runtimeFailed, setRuntimeFailed] = useState(false);
   const [runtimeReceivedAt, setRuntimeReceivedAt] = useState(0);
   const [runtimeWarning, setRuntimeWarning] = useState('');
   const [prompt, setPrompt] = useState('');
-  const promptEdited = useRef(false);
+  const canPrefillPrompt = useRef(!fresh);
   const [session, setSession] = useState(null);
   const activeSessionId = useRef(null);
   const [failureTimes, setFailureTimes] = useState({});
@@ -30,7 +31,7 @@ export function useWorkflow() {
   const busy = pending !== null;
   const busyRef = useRef(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(fresh ? 'Ready for a new timetable.' : '');
   const [now, setNow] = useState(Date.now());
   const catalog = useMemo(() => modelCatalog(runtime, session), [runtime, session]);
   const selected = catalog.find((model) => model.model_id === selectedModel);
@@ -53,9 +54,10 @@ export function useWorkflow() {
 
   useEffect(() => {
     const controller = new AbortController();
+    workspaceController.current = controller;
     request('/runtime', { signal: controller.signal }).then((result) => {
       acceptRuntime(result);
-      if (!promptEdited.current) setPrompt(runtimePrompt(result));
+      if (canPrefillPrompt.current) setPrompt(runtimePrompt(result));
     }).catch((err) => {
       if (err.name !== 'AbortError') {
         setRuntimeFailed(true);
@@ -64,6 +66,10 @@ export function useWorkflow() {
     });
     return () => controller.abort();
   }, []);
+
+  function workspaceRequest(path, options) {
+    return request(path, { ...options, signal: workspaceController.current.signal });
+  }
 
   useEffect(() => {
     const failureWaiting = Object.entries(session?.models || {}).some(([id, model]) => (failureTimes[editorKey(session.session_id, id)]?.receivedAt || 0) + (model.failure?.retry_after_seconds || 0) * 1000 > now);
@@ -74,8 +80,11 @@ export function useWorkflow() {
   }, [session, failureTimes, runtime, runtimeReceivedAt, now]);
 
   async function refreshRuntime() {
-    try { acceptRuntime(await request('/runtime')); }
-    catch { setRuntimeWarning('Model usage could not be refreshed.'); }
+    try {
+      acceptRuntime(await workspaceRequest('/runtime'));
+    } catch (err) {
+      if (err.name !== 'AbortError') setRuntimeWarning('Model usage could not be refreshed.');
+    }
   }
 
   function acceptSession(result, resetModels = []) {
@@ -96,8 +105,8 @@ export function useWorkflow() {
       try {
         const currentSessionId = activeSessionId.current;
         const outcome = await runSessionOperation(callback, {
-          request, sessionId: affectedModels.length > 0 ? currentSessionId : null, affectedModels,
-          isCurrent: () => activeSessionId.current === currentSessionId,
+          request: workspaceRequest, sessionId: affectedModels.length > 0 ? currentSessionId : null, affectedModels,
+          isCurrent: () => !workspaceController.current.signal.aborted && activeSessionId.current === currentSessionId,
         });
         if (outcome.stale) return;
         if (outcome.session) {
@@ -126,42 +135,39 @@ export function useWorkflow() {
     return runExclusive(busyRef, async () => {
       setPending({ operation: 'reload' }); setError(''); setRuntimeFailed(false);
       try {
-        const result = await request('/runtime');
+        const result = await workspaceRequest('/runtime');
         acceptRuntime(result);
-        if (!promptEdited.current) setPrompt(runtimePrompt(result));
-      } catch (err) { setRuntimeFailed(true); setError(err.message); }
-      finally { setPending(null); }
+        if (canPrefillPrompt.current) setPrompt(runtimePrompt(result));
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setRuntimeFailed(true);
+          setError(err.message);
+        }
+      } finally { setPending(null); }
     });
   }
 
   function createSession() {
-    return request('/sessions', { method: 'POST', body: JSON.stringify({ prompt }) });
+    return workspaceRequest('/sessions', { method: 'POST', body: JSON.stringify({ prompt }) });
   }
 
   function extract(modelIds) {
-    return request(`/sessions/${segment(session.session_id)}/extract`, { method: 'POST', body: JSON.stringify({ model_ids: modelIds }) });
+    return workspaceRequest(`/sessions/${segment(session.session_id)}/extract`, { method: 'POST', body: JSON.stringify({ model_ids: modelIds }) });
   }
 
   function saveDraft() {
     let data;
     try { data = JSON.parse(draftText); } catch { throw new Error('The draft contains invalid JSON.'); }
-    return request(`/sessions/${segment(session.session_id)}/drafts/${segment(selectedModel)}?session_view=true`, { method: 'PATCH', body: JSON.stringify({ data }) });
+    return workspaceRequest(`/sessions/${segment(session.session_id)}/drafts/${segment(selectedModel)}?session_view=true`, { method: 'PATCH', body: JSON.stringify({ data }) });
   }
 
   function modelAction(actionName) {
-    return request(`/sessions/${segment(session.session_id)}/models/${segment(selectedModel)}/${actionName}?session_view=true`, { method: 'POST' });
+    return workspaceRequest(`/sessions/${segment(session.session_id)}/models/${segment(selectedModel)}/${actionName}?session_view=true`, { method: 'POST' });
   }
 
   function changePrompt(value) {
-    promptEdited.current = true;
+    canPrefillPrompt.current = false;
     setPrompt(value);
-  }
-
-  function prepareNew() {
-    promptEdited.current = false;
-    setPrompt(runtimePrompt(runtime));
-    setNotice('');
-    setError('');
   }
 
   function changeDraft(value) {
@@ -171,7 +177,7 @@ export function useWorkflow() {
   return {
     runtime, runtimeFailed, session, catalog, workspace, selectedModel, prompt, draftText, dirty, busy,
     extractingModels: pending?.operation === 'extract' ? pending.modelIds : null,
-    retry, quotaRemaining, lastAttempt, runtimeWarning, error, notice, prepareNew,
+    retry, quotaRemaining, lastAttempt, runtimeWarning, error, notice,
     clearMessage: () => { setNotice(''); setError(''); },
     onSelectModel: setSelectedModel, onPromptChange: changePrompt, onDraftChange: changeDraft,
     onReload: reloadCatalog,
@@ -181,6 +187,6 @@ export function useWorkflow() {
     onConfirm: () => action('confirm', () => modelAction('confirm'), [selectedModel]),
     onSolve: () => action('solve', () => modelAction('solve'), [selectedModel]),
     onVerify: () => action('verify', () => modelAction('verify'), [selectedModel]),
-    onRefresh: () => action('refresh', () => request('/sessions/' + segment(session.session_id))),
+    onRefresh: () => action('refresh', () => workspaceRequest('/sessions/' + segment(session.session_id))),
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, CircleAlert, X } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, CircleAlert, X } from 'lucide-react';
 import { pages, Overview, PageHeading, Sidebar, Topbar } from './StudioShell.jsx';
 import Timetable from './Timetable.jsx';
 import WorkflowPanel, { ExtractionStatus } from './WorkflowPanel.jsx';
@@ -16,19 +16,30 @@ function pageFromLocation() {
 }
 
 export default function App() {
-  const flow = useWorkflow();
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+
+  function startNew() {
+    if (window.location.hash !== '#requirements') window.history.pushState(null, '', '#requirements');
+    setWorkspaceVersion(version => version + 1);
+    window.scrollTo({top: 0, behavior: 'instant'});
+  }
+
+  return <Studio key={workspaceVersion} fresh={workspaceVersion > 0} onNew={startNew} />;
+}
+
+function Studio({ fresh, onNew }) {
+  const flow = useWorkflow({ fresh });
   const [page, setPage] = useState(pageFromLocation);
-  const [newForm, setNewForm] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const navRef = useRef(null);
   const openerRef = useRef(null);
   const mainRef = useRef(null);
-  const exampleMode = !flow.session;
+  const exampleMode = !fresh && !flow.session;
   const data = exampleMode ? example.data : flow.workspace?.snapshot?.data || flow.workspace?.draft?.data;
   const solution = exampleMode ? example.solution : flow.workspace?.solution;
   const verification = exampleMode ? example.verification : flow.workspace?.verification;
   const evidence = exampleMode ? example.evidence : flow.workspace?.constraint_evidence;
-  const composing = page === 'requirements' && (newForm || !flow.session);
+  const composing = page === 'requirements' && !flow.session;
 
   useEffect(() => {
     function normalizePreviousRoute() {
@@ -36,6 +47,7 @@ export default function App() {
       if (Object.hasOwn(previousRoutes, id)) window.history.replaceState(window.history.state, '', '#' + previousRoutes[id]);
     }
     normalizePreviousRoute();
+    if (fresh) mainRef.current?.querySelector('.wf-prompt')?.focus({preventScroll: true});
     const changed = () => {
       normalizePreviousRoute();
       setPage(pageFromLocation());
@@ -44,7 +56,7 @@ export default function App() {
     };
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
-  }, []);
+  }, [fresh]);
 
   useEffect(() => {
     document.title = pages[page].title + ' · TrustTable';
@@ -86,18 +98,7 @@ export default function App() {
     setMenuOpen(false);
     if (page !== target) window.location.hash = target;
     else requestAnimationFrame(() => mainRef.current?.querySelector('h1')?.focus({preventScroll:true}));
-    if (target !== 'requirements') setNewForm(false);
     window.scrollTo({top:0, behavior:'instant'});
-  }
-
-  function startNew() {
-    if (!newForm) flow.prepareNew();
-    setNewForm(true);
-    navigate('requirements');
-  }
-
-  async function create() {
-    if (await flow.onCreate()) setNewForm(false);
   }
 
   function closeMenu() {
@@ -110,7 +111,7 @@ export default function App() {
     <Sidebar page={page} onNavigate={navigate} verification={verification} isExample={exampleMode} closeMenu={closeMenu} mobileOpen={menuOpen} navRef={navRef} />
     {menuOpen && <div className="menu-shade" onClick={closeMenu} aria-hidden="true" />}
     <div className="studio-body" inert={menuOpen || undefined}>
-      <Topbar page={page} runtime={flow.runtime} runtimeFailed={flow.runtimeFailed} onNew={startNew} busy={flow.busy} onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} openerRef={openerRef}/>
+      <Topbar page={page} runtime={flow.runtime} runtimeFailed={flow.runtimeFailed} onNew={onNew} onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} openerRef={openerRef}/>
       <main className="studio-main" id="studio-main" tabIndex="-1" ref={mainRef}>
         <PageHeading page={page} example={exampleMode} data={data} session={flow.session} catalog={flow.catalog} selectedModel={flow.selectedModel} selectModel={flow.onSelectModel} busy={flow.busy} composing={composing}/>
         {page !== 'requirements' && flow.extractingModels && <ExtractionStatus modelIds={flow.extractingModels} catalog={flow.catalog} />}
@@ -120,14 +121,11 @@ export default function App() {
             <div className="calendar-empty"><CalendarClock size={34} aria-hidden="true" /><h2>{data ? 'Requirements are ready' : 'No timetable yet'}</h2><p>{data ? 'Open Requirements to generate a timetable for this model.' : 'Extract the classes, teachers and time slots from your description.'}</p><button className="studio-action" onClick={() => navigate('requirements')}>Open requirements <ArrowRight size={16}/></button></div>}
           {solution && !exampleMode && !verification && <button className="studio-action verify-next" disabled={flow.busy} onClick={flow.onVerify}><CheckCircle2 size={17}/>Verify timetable</button>}
         </>}
-        {page === 'requirements' && <>
-          {newForm && flow.session && <button className="return-button" onClick={() => setNewForm(false)} disabled={flow.busy}><ArrowLeft size={16}/>Back to current session</button>}
-          <WorkflowPanel {...flow} session={composing ? null : flow.session} workspace={composing ? null : flow.workspace} onCreate={create} onShowCalendar={() => navigate('timetable')}/>
-        </>}
+        {page === 'requirements' && <WorkflowPanel {...flow} onShowCalendar={() => navigate('timetable')}/>}
         {page === 'rules' && <div className="rules-layout"><RulesPanel data={data} evidence={evidence} verification={verification}/>
           <div className="verification-column"><VerificationPanel verification={verification} data={data} evidence={evidence}/>
             {!exampleMode && !verification && <button className="studio-action" disabled={flow.busy} onClick={solution ? flow.onVerify : () => navigate('requirements')}>{solution ? 'Verify timetable' : 'Open requirements'}<ArrowRight size={16}/></button>}</div></div>}
-        {page === 'comparison' && <ComparisonPanel session={flow.session} catalog={flow.catalog} busy={flow.busy} request={request} onStart={() => flow.session ? navigate('requirements') : startNew()}/>}
+        {page === 'comparison' && <ComparisonPanel session={flow.session} catalog={flow.catalog} busy={flow.busy} request={request} onStart={onNew}/>}
       </main>
     </div>
     {(flow.error || flow.notice) && <div className={'studio-toast' + (flow.error ? ' is-error':'')} role={flow.error ? 'alert' : 'status'}>
