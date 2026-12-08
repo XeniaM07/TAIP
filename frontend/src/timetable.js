@@ -1,5 +1,5 @@
 export const DAY_NAMES = Object.freeze({
-  monday: 'Luni', tuesday: 'Marți', wednesday: 'Miercuri', thursday: 'Joi', friday: 'Vineri',
+  monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday',
 });
 
 const STORAGE_KEY = 'taip-studio-bell-times-v1';
@@ -31,16 +31,16 @@ export function persistBellTimes(values) {
 // A display preference may fill an entirely undated period. Explicit partial
 // ranges retain their provenance instead of combining two unrelated clocks.
 export function slotTime(slot, bellTimes = {}) {
-  if (!slot) return { start: '', end: '', label: 'Interval necunoscut', local: false };
+  if (!slot) return { start: '', end: '', label: 'Unknown time slot', local: false };
   let start = slot.start_time || '';
   let end = slot.end_time || '';
   const fallback = bellTimes[slot.period];
   const local = !start && !end && validBellRange(fallback?.start, fallback?.end);
   if (local) ({ start, end } = fallback);
-  let label = `Ora ${slot.period}`;
+  let label = `Period ${slot.period}`;
   if (start && end) label = `${start}–${end}`;
-  else if (start) label = `De la ${start}`;
-  else if (end) label = `Până la ${end}`;
+  else if (start) label = `From ${start}`;
+  else if (end) label = `Until ${end}`;
   return { start, end, label, local };
 }
 
@@ -96,11 +96,11 @@ export function buildTimetable(data, solution, verification, bellTimes = {}) {
     const lesson = {
       key: `${logicalKey}:${copy}`,
       classId: req?.class_id,
-      className: classes.get(req?.class_id)?.name || req?.class_id || 'Clasă necunoscută',
-      subject: subjects.get(req?.subject_id)?.name || req?.subject_id || `Cerință ${assignment.requirement_id}`,
+      className: classes.get(req?.class_id)?.name || req?.class_id || 'Unknown class',
+      subject: subjects.get(req?.subject_id)?.name || req?.subject_id || `Requirement ${assignment.requirement_id}`,
       subjectId: req?.subject_id,
-      teacher: teachers.get(req?.teacher_id)?.name || req?.teacher_id || 'Profesor necunoscut',
-      room: rooms.get(assignment.room_id)?.name || assignment.room_id || 'Sală necunoscută',
+      teacher: teachers.get(req?.teacher_id)?.name || req?.teacher_id || 'Unknown teacher',
+      room: rooms.get(assignment.room_id)?.name || assignment.room_id || 'Unknown room',
       slot,
       slotId: assignment.slot_id,
       time: slotTime(slot, bellTimes),

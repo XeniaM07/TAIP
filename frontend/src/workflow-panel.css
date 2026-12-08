@@ -32,6 +32,43 @@
 .wf .wf-actions { margin-top: 16px; gap: 8px; }
 .wf .wf-actions:empty { display: none; }
 
+.wf-extraction-indicator {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  border: 1px solid #c5dcd0;
+  border-radius: 10px;
+  background: #edf5ef;
+  color: #215749;
+  font-size: 14px;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+.wf-card .wf-extraction-indicator { margin-top: 16px; }
+.studio-main > .wf-extraction-status { margin-bottom: 16px; }
+.wf-extraction-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #c4dbcd;
+}
+.wf-extraction-track::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: #33785b;
+  animation: wf-extract-sweep 1.65s ease-in-out infinite;
+}
+@keyframes wf-extract-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
 .wf .wf-progress {
   display: flex;
   padding: 14px clamp(12px, 2.1vw, 26px);
@@ -124,4 +161,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .wf *, .wf *::before, .wf *::after { transition: none !important; scroll-behavior: auto; }
+  .wf-extraction-track::before { width: 100%; animation: none; background: repeating-linear-gradient(110deg, #33785b 0 7px, transparent 7px 12px); }
 }

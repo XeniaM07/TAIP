@@ -29,7 +29,7 @@ function CalendarDialog({ title, children, onClose, tone }) {
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
     }}>
     <div className="tt-dialog-title"><h3 id={titleId}>{title}</h3>
-      <button type="button" className="tt-round" onClick={onClose} aria-label="Închide"><X size={19} aria-hidden="true" /></button>
+      <button type="button" className="tt-round" onClick={onClose} aria-label="Close"><X size={19} aria-hidden="true" /></button>
     </div>
     {children}
   </dialog>;
@@ -41,19 +41,19 @@ function LessonDetail({ lesson, onClose }) {
   const issueList = lesson.issues;
   return <CalendarDialog title={lesson.subject} onClose={onClose} tone={lesson.tone}>
     <dl className="tt-details">
-      <div><dt><Clock3 /> Interval</dt><dd>{day ? `${day}, ${time.label}` : `Interval necunoscut (${lesson.slotId})`}
-        {time.local && <small>Sonerie configurată local</small>}</dd></div>
-      <div><dt><GraduationCap /> Clasă</dt><dd>{lesson.className}</dd></div>
-      <div><dt><UserRound /> Profesor</dt><dd>{lesson.teacher}</dd></div>
-      <div><dt><DoorOpen /> Sală</dt><dd>{lesson.room}</dd></div>
+      <div><dt><Clock3 /> Time</dt><dd>{day ? `${day}, ${time.label}` : `Unknown time slot (${lesson.slotId})`}
+        {time.local && <small>Using this device’s bell schedule</small>}</dd></div>
+      <div><dt><GraduationCap /> Class</dt><dd>{lesson.className}</dd></div>
+      <div><dt><UserRound /> Teacher</dt><dd>{lesson.teacher}</dd></div>
+      <div><dt><DoorOpen /> Room</dt><dd>{lesson.room}</dd></div>
     </dl>
     {issueList.length > 0 && <ul className="tt-issues">{issueList.map((issue, index) => {
-      const title = findingTitles[issue.code] || 'Abatere la verificare';
+      const title = findingTitles[issue.code] || 'Verification issue';
       return <li className={issue.severity === 'soft' ? 'tt-soft' : 'tt-hard'} key={`${issue.code}-${index}`}>
         <AlertTriangle size={16} aria-hidden="true" /><div>
-          <strong>{title}</strong><span>{issue.severity === 'soft' ? 'Preferință' : 'Regulă obligatorie'}</span>
+          <strong>{title}</strong><span>{issue.severity === 'soft' ? 'Preference' : 'Required rule'}</span>
           {issue.message && issue.message !== title && <details className="tt-diagnostic">
-            <summary>Diagnostic tehnic</summary><span lang="en">{issue.message}</span>
+            <summary>Technical details</summary><span>{issue.message}</span>
           </details>}
         </div></li>;
     })}</ul>}
@@ -71,7 +71,7 @@ function BellDialog({ periods, values, onSave, onClose }) {
       if (!start && !end) delete next[period];
       else if (validBellRange(start, end)) next[period] = { start, end };
       else {
-        setError(`Ora ${period} are nevoie de un început și un sfârșit ulterior.`);
+        setError(`Enter a start time and a later end time for period ${period}.`);
         return;
       }
     }
@@ -81,17 +81,17 @@ function BellDialog({ periods, values, onSave, onClose }) {
     setForm(current => ({ ...current, [period]: { ...current[period], [field]: value } }));
     setError('');
   }
-  return <CalendarDialog title="Orele soneriei" onClose={onClose}>
-    <p className="tt-dialog-copy">Alege orele afișate pe acest dispozitiv pentru perioadele fără interval confirmat.</p>
+  return <CalendarDialog title="Bell schedule" onClose={onClose}>
+    <p className="tt-dialog-copy">Set the times shown on this device for periods with no recorded times.</p>
     <form onSubmit={save} className="tt-bell-form">
-      <div className="tt-bell-matrix"><div className="tt-bell-row tt-bell-label" aria-hidden="true"><span>Perioadă</span><span>Început</span><span>Sfârșit</span></div>
-        {periods.map(period => <div className="tt-bell-row" key={period}><strong>Ora {period}</strong>
-          <input type="time" aria-label={`Început, ora ${period}`} value={form[period]?.start || ''} onChange={event => change(period, 'start', event.target.value)} />
-          <input type="time" aria-label={`Sfârșit, ora ${period}`} value={form[period]?.end || ''} onChange={event => change(period, 'end', event.target.value)} />
+      <div className="tt-bell-matrix"><div className="tt-bell-row tt-bell-label" aria-hidden="true"><span>Period</span><span>Start</span><span>End</span></div>
+        {periods.map(period => <div className="tt-bell-row" key={period}><strong>Period {period}</strong>
+          <input type="time" aria-label={`Start time for period ${period}`} value={form[period]?.start || ''} onChange={event => change(period, 'start', event.target.value)} />
+          <input type="time" aria-label={`End time for period ${period}`} value={form[period]?.end || ''} onChange={event => change(period, 'end', event.target.value)} />
         </div>)}</div>
       {error && <p className="tt-error" role="alert">{error}</p>}
-      <div className="tt-dialog-actions"><button type="button" className="tt-tool" onClick={onClose}>Anulează</button>
-        <button type="submit" className="tt-primary"><Check size={16} aria-hidden="true" /> Salvează orele</button></div>
+      <div className="tt-dialog-actions"><button type="button" className="tt-tool" onClick={onClose}>Cancel</button>
+        <button type="submit" className="tt-primary"><Check size={16} aria-hidden="true" /> Save times</button></div>
     </form>
   </CalendarDialog>;
 }
@@ -99,12 +99,12 @@ function BellDialog({ periods, values, onSave, onClose }) {
 function LessonCard({ lesson, onSelect, inAgenda = false }) {
   const hasHard = lesson.issues.some(issue => issue.severity !== 'soft');
   return <button type="button" onClick={() => onSelect(lesson)}
-    className={`tt-lesson tt-tone-${lesson.tone}${inAgenda ? ' tt-agenda-lesson' : ''}`}
-    aria-label={`${lesson.subject}, ${lesson.className}, ${lesson.room}, ${DAY_NAMES[lesson.slot?.day] || ''} ${lesson.time.label}${lesson.issues.length ? ', cu observații de verificare' : ''}`}>
+    className={`tt-lesson tt-tone-${lesson.tone}${inAgenda ? ' tt-agenda-lesson' : ''}`}>
     <span className="tt-lesson-title">{lesson.subject}</span>
     <span className="tt-lesson-meta"><span>{lesson.className}</span><span className="tt-meta-sep" aria-hidden="true">·</span><span>{lesson.room}</span></span>
     {lesson.issues.length > 0 && <span className={`tt-issue-marker ${hasHard ? 'tt-hard' : 'tt-soft'}`}>
-      <AlertTriangle size={12} aria-hidden="true" /> {hasHard ? 'Conflict' : 'Preferință'}</span>}
+      <AlertTriangle size={12} aria-hidden="true" /> {hasHard ? 'Conflict' : 'Preference'}</span>}
+    <span className="tt-sr-only">{DAY_NAMES[lesson.slot?.day]} {lesson.time.label}</span>
     {inAgenda && <ChevronRight className="tt-row-arrow" size={16} aria-hidden="true" />}
   </button>;
 }
@@ -114,16 +114,16 @@ function CalendarCell({ cell, classFilter, localLabel, onSelect }) {
   const matches = cell.lessons.filter(lesson => !classFilter || lesson.classId === classFilter);
   return <td>{localLabel && <div className="tt-cell-time">{cell.time.label}{cell.time.local && <small> · local</small>}</div>}
     {matches.slice(0, 2).map(lesson => <LessonCard key={lesson.key} lesson={lesson} onSelect={onSelect} />)}
-    {matches.length > 2 && <details className="tt-simultaneous"><summary>Încă {matches.length - 2} lecții</summary>
+    {matches.length > 2 && <details className="tt-simultaneous"><summary>{matches.length - 2} more {matches.length === 3 ? 'lesson' : 'lessons'}</summary>
       {matches.slice(2).map(lesson => <LessonCard key={lesson.key} lesson={lesson} onSelect={onSelect} />)}
     </details>}
   </td>;
 }
 
 function ClockRange({ time, period }) {
-  if (!time?.start || !time?.end) return <span>{time?.label || `Ora ${period}`}</span>;
+  if (!time?.start || !time?.end) return <span>{time?.label || `Period ${period}`}</span>;
   return <>
-    <span className="tt-sr-only">De la {time.start} până la {time.end}</span>
+    <span className="tt-sr-only">From {time.start} to {time.end}</span>
     <strong aria-hidden="true">{time.start}</strong><small aria-hidden="true">– {time.end}</small>
     {time.local && <small>local</small>}
   </>;
@@ -134,9 +134,9 @@ function WeekGrid({ model, classFilter, page, setPage, onSelect }) {
   const currentPage = Math.min(page, Math.max(0, pageCount - 1));
   const rows = model.rows.slice(currentPage * rowLimit, (currentPage + 1) * rowLimit);
   return <>
-    <div className="tt-grid-scroll" role="region" aria-label="Orar săptămânal pe zile și ore" tabIndex={0}>
+    <div className="tt-grid-scroll" role="region" aria-label="Weekly timetable by day and time" tabIndex={0}>
       <table className="tt-week" style={{ '--tt-cols': model.days.length }}>
-        <thead><tr><th scope="col" className="tt-axis-head">Interval</th>
+        <thead><tr><th scope="col" className="tt-axis-head">Time</th>
           {model.days.map(day => <th scope="col" key={day}>{DAY_NAMES[day]}</th>)}</tr></thead>
         <tbody>{rows.map(row => {
           const time = row.sharedTime;
@@ -148,9 +148,9 @@ function WeekGrid({ model, classFilter, page, setPage, onSelect }) {
         })}</tbody>
       </table>
     </div>
-    {pageCount > 1 && <div className="tt-pages"><button type="button" className="tt-round" aria-label="Orele anterioare" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={17} /></button>
+    {pageCount > 1 && <div className="tt-pages"><button type="button" className="tt-round" aria-label="Previous periods" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={17} /></button>
       {currentPage + 1} / {pageCount}
-      <button type="button" className="tt-round" aria-label="Orele următoare" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight size={17} /></button></div>}
+      <button type="button" className="tt-round" aria-label="Next periods" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight size={17} /></button></div>}
   </>;
 }
 
@@ -174,8 +174,8 @@ function Agenda({ model, classFilter, limit, setLimit, onSelect }) {
         <LessonCard lesson={lesson} onSelect={onSelect} inAgenda />
       </div>)}
     </section>)}
-    {!total && <p className="tt-empty-line">Nicio lecție programată în această selecție.</p>}
-    {total > limit && <button className="tt-tool" type="button" onClick={() => setLimit(limit + agendaLimit)}>Afișează mai multe lecții ({total - limit})</button>}
+    {!total && <p className="tt-empty-line">No lessons match this selection.</p>}
+    {total > limit && <button className="tt-tool" type="button" onClick={() => setLimit(limit + agendaLimit)}>Show more lessons ({total - limit})</button>}
   </div>;
 }
 
@@ -203,34 +203,34 @@ export default function Timetable({ data, solution, verification }) {
   const headingId = useId();
   const classId = useId();
   return <section className="tt-panel" aria-labelledby={headingId}>
-    <div className="tt-heading"><h2 id={headingId}>Lecțiile săptămânii</h2>
-      {model.rows.length > 0 && <div className="tt-mode" role="group" aria-label="Vizualizare orar">
+    <div className="tt-heading"><h2 id={headingId}>This week’s lessons</h2>
+      {model.rows.length > 0 && <div className="tt-mode" role="group" aria-label="Timetable view">
         <button type="button" aria-pressed={mode === 'week'} onClick={() => setChosenView('week')}><CalendarDays /> Calendar</button>
-        <button type="button" aria-pressed={mode === 'list'} onClick={() => setChosenView('list')}><List /> Listă</button>
+        <button type="button" aria-pressed={mode === 'list'} onClick={() => setChosenView('list')}><List /> List</button>
       </div>}
     </div>
     {data && (model.rows.length > 0 || model.lessons.length > 0) ? <>
       <div className="tt-toolbar">
         <label className="tt-class-filter" htmlFor={classId}><GraduationCap size={16} aria-hidden="true" />
-          <select id={classId} aria-label="Filtrează după clasă" value={classFilter} onChange={event => { setClassChoice(event.target.value); setPage(0); setLimit(agendaLimit); }}>
-            <option value="">Toate clasele</option>{classes.map(item => <option value={item.class_id} key={item.class_id}>{item.name}</option>)}
+          <select id={classId} aria-label="Filter by class" value={classFilter} onChange={event => { setClassChoice(event.target.value); setPage(0); setLimit(agendaLimit); }}>
+            <option value="">All classes</option>{classes.map(item => <option value={item.class_id} key={item.class_id}>{item.name}</option>)}
           </select><ChevronDown size={14} aria-hidden="true" /></label>
-        <span className="tt-count" aria-live="polite">{shown.length} {shown.length === 1 ? 'lecție' : 'lecții'}</span>
-        {missingClocks.length > 0 && <button type="button" className="tt-bell-button" onClick={() => setBellEditor(true)}><SlidersHorizontal size={15} /> Orele soneriei</button>}
+        <span className="tt-count" aria-live="polite">{shown.length} {shown.length === 1 ? 'lesson' : 'lessons'}</span>
+        {missingClocks.length > 0 && <button type="button" className="tt-bell-button" onClick={() => setBellEditor(true)}><SlidersHorizontal size={15} /> Bell schedule</button>}
       </div>
       {mode === 'week' && model.rows.length > 0 && <WeekGrid model={model} classFilter={classFilter} page={page} setPage={setPage} onSelect={selectLesson} />}
       {mode === 'list' && <Agenda model={model} classFilter={classFilter} limit={limit} setLimit={setLimit} onSelect={selectLesson} />}
-      {unplaced.length > 0 && <section className="tt-unplaced"><h3><AlertTriangle size={15} /> Lecții fără interval recunoscut ({unplaced.length})</h3>
+      {unplaced.length > 0 && <section className="tt-unplaced"><h3><AlertTriangle size={15} /> Lessons with unknown time slots ({unplaced.length})</h3>
         {unplaced.slice(0, limit).map(lesson => <LessonCard key={lesson.key} lesson={lesson} onSelect={selectLesson} inAgenda />)}
-        {unplaced.length > limit && <button className="tt-tool" type="button" onClick={() => setLimit(limit + agendaLimit)}>Afișează mai multe</button>}
+        {unplaced.length > limit && <button className="tt-tool" type="button" onClick={() => setLimit(limit + agendaLimit)}>Show more</button>}
       </section>}
-      {legend.length > 0 && <ul className="tt-legend" aria-label="Discipline">{legend.map(subject =>
+      {legend.length > 0 && <ul className="tt-legend" aria-label="Subjects">{legend.map(subject =>
         <li key={subject.subject_id} className={`tt-tone-${subjectTone(subject.subject_id, data.subjects)}`}><i aria-hidden="true" />{subject.name}</li>)}</ul>}
-    </> : <div className="tt-empty"><BookOpen size={24} aria-hidden="true" /><p>Orarul va apărea după generarea lecțiilor.</p></div>}
+    </> : <div className="tt-empty"><BookOpen size={24} aria-hidden="true" /><p>Generate a timetable to see lessons here.</p></div>}
     {selectedLesson && <LessonDetail lesson={selectedLesson} onClose={() => setSelectedKey(null)} />}
     {bellEditor && <BellDialog periods={missingClocks} values={bellTimes} onSave={values => {
       setBellTimes(values);
-      setStorageMessage(persistBellTimes(values) ? '' : 'Orele se păstrează doar cât timp pagina este deschisă.');
+      setStorageMessage(persistBellTimes(values) ? '' : 'These times will last until you close or reload this page.');
       setBellEditor(false);
     }} onClose={() => setBellEditor(false)} />}
     {storageMessage && <p className="tt-empty-line" role="status">{storageMessage}</p>}

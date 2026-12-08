@@ -52,11 +52,11 @@ function parametersFor(spec, choices, previous = {}) {
 function validationHint(rule, spec, choices) {
   const p = rule.parameters;
   const id = p[TARGETS[spec.target].key];
-  if (!(spec.all && id == null) && !choices[spec.target].some((item) => item.id === id)) return 'Alege o înregistrare din schiță.';
-  if (spec.field === 'slots' && !strings(p.slot_ids).length) return 'Selectează cel puțin un interval.';
-  if (spec.field === 'feature' && !str(p.feature).trim()) return 'Introdu dotarea de care are nevoie lecția.';
-  if (spec.field === 'maximum' && !positiveInt(p.maximum, MAX_PERIODS)) return 'Introdu un număr de ore între 1 și 10.000.';
-  if (!validWeight(rule.weight)) return 'Introdu o pondere între 1 și 1.000.000.';
+  if (!(spec.all && id == null) && !choices[spec.target].some((item) => item.id === id)) return 'Choose an item from the draft.';
+  if (spec.field === 'slots' && !strings(p.slot_ids).length) return 'Select at least one time slot.';
+  if (spec.field === 'feature' && !str(p.feature).trim()) return 'Enter the room feature this lesson needs.';
+  if (spec.field === 'maximum' && !positiveInt(p.maximum, MAX_PERIODS)) return 'Enter a whole number from 1 to 10,000.';
+  if (!validWeight(rule.weight)) return 'Enter a weight from 1 to 1,000,000.';
   return '';
 }
 
@@ -83,10 +83,10 @@ function RuleFields({ rule, choices, onChange, isNew, disabled }) {
   }
   const slotIds = strings(p.slot_ids);
   const knownSlots = new Set(choices.slots.map((item) => item.id));
-  const slots = [...choices.slots, ...slotIds.filter((v) => !knownSlots.has(v)).map((v) => ({ id: v, label: v + ' · lipsă din schiță' }))];
+  const slots = [...choices.slots, ...slotIds.filter((v) => !knownSlots.has(v)).map((v) => ({ id: v, label: v + ' · missing from draft' }))];
   return <fieldset className="ce-fields" disabled={disabled}>
-    <legend className="wf-sr">Parametrii regulii</legend>
-    <label>Tip de regulă
+    <legend className="wf-sr">Rule settings</legend>
+    <label>Rule type
       <select autoFocus={isNew} value={rule.type} onChange={(e) => changeType(e.target.value)}>
         {Object.entries(RULE_TYPES).map(([type, value]) => <option key={type} value={type} disabled={type !== rule.type && !canCreate(value, choices)}>{value.title}</option>)}
       </select>
@@ -94,27 +94,27 @@ function RuleFields({ rule, choices, onChange, isNew, disabled }) {
     <label>{target.label}
       <select value={currentTarget} onChange={(e) => updateParam(target.key, e.target.value || null)}>
         {spec.all && <option value="">{target.all}</option>}
-        {!spec.all && !currentTarget && <option value="">Alege…</option>}
-        {currentTarget && !options.some((o) => o.id === currentTarget) && <option value={currentTarget}>{currentTarget} · lipsă din schiță</option>}
+        {!spec.all && !currentTarget && <option value="">Choose…</option>}
+        {currentTarget && !options.some((o) => o.id === currentTarget) && <option value={currentTarget}>{currentTarget} · missing from draft</option>}
         {options.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
     </label>
-    {spec.field === 'slots' && <fieldset className="ce-slots"><legend>Intervale</legend>
+    {spec.field === 'slots' && <fieldset className="ce-slots"><legend>Time slots</legend>
       <div>{slots.map((item) => <label key={item.id}><input type="checkbox" checked={slotIds.includes(item.id)}
         onChange={(e) => updateParam('slot_ids', e.target.checked ? [...slotIds, item.id] : slotIds.filter((v) => v !== item.id))} />{item.label}</label>)}</div>
     </fieldset>}
-    {spec.field === 'feature' && <label>Dotarea necesară
+    {spec.field === 'feature' && <label>Required room feature
       <input list={id + '-features'} value={str(p.feature)} onChange={(e) => updateParam('feature', e.target.value)} />
       <datalist id={id + '-features'}>{choices.features.map((feature) => <option key={feature} value={feature} />)}</datalist>
     </label>}
-    {spec.field === 'maximum' && <label>Maximum de ore pe zi
+    {spec.field === 'maximum' && <label>Maximum periods per day
       <input type="number" min="1" max={MAX_PERIODS} step="1" value={typeof p.maximum === 'number' ? p.maximum : ''}
         onChange={(e) => updateParam('maximum', e.target.value === '' ? null : Number(e.target.value))} />
     </label>}
-    <label>Prioritate<select value={rule.severity} onChange={(e) => onChange({ ...rule, severity: e.target.value })}>
-      <option value="hard">Obligatorie</option><option value="soft">Preferință</option>
+    <label>Priority<select value={rule.severity} onChange={(e) => onChange({ ...rule, severity: e.target.value })}>
+      <option value="hard">Required</option><option value="soft">Preference</option>
     </select></label>
-    {(rule.severity === 'soft' || !validWeight(rule.weight)) && <label>Pondere
+    {(rule.severity === 'soft' || !validWeight(rule.weight)) && <label>Weight
       <input type="number" min="1" max={MAX_WEIGHT} step="1" value={rule.weight === undefined ? 1 : (typeof rule.weight === 'number' ? rule.weight : '')}
         onChange={(e) => onChange({ ...rule, weight: e.target.value === '' ? null : Number(e.target.value) })} />
     </label>}
@@ -124,7 +124,7 @@ function RuleFields({ rule, choices, onChange, isNew, disabled }) {
 function Priority({ value }) {
   const hard = value === 'hard';
   const Icon = hard ? LockKeyhole : Sparkles;
-  return <span className={'ins-pill ins-' + (hard ? 'hard' : 'soft')}><Icon size={13} aria-hidden="true" />{hard ? 'Obligatorie' : 'Preferință'}</span>;
+  return <span className={'ins-pill ins-' + (hard ? 'hard' : 'soft')}><Icon size={13} aria-hidden="true" />{hard ? 'Required' : 'Preference'}</span>;
 }
 
 export default function ConstraintEditor({ data, onChange, disabled }) {
@@ -134,7 +134,7 @@ export default function ConstraintEditor({ data, onChange, disabled }) {
   const id = useId();
   const addButton = useRef(null);
   if (data.constraints !== undefined && !Array.isArray(data.constraints)) {
-    return <p className="wf-empty">Corectează lista de reguli în editorul JSON.</p>;
+    return <p className="wf-empty">Fix the rules list in the JSON editor.</p>;
   }
   const rules = data.constraints || [];
   const firstType = Object.keys(RULE_TYPES).find((type) => canCreate(RULE_TYPES[type], choices));
@@ -164,35 +164,35 @@ export default function ConstraintEditor({ data, onChange, disabled }) {
       return <li key={str(rule?.constraint_id) + '-' + index} className={'ce-row ' + (rule?.severity === 'hard' ? 'ins-edge-hard' : 'ins-edge-soft')}>
         <button type="button" className="ce-toggle" aria-expanded={open} aria-controls={id + '-rule-' + index}
           onClick={() => setExpanded(open ? null : index)}>
-          <span><strong>{spec?.title || type || 'Regulă importată'}</strong>{subtitle && <small>{subtitle}</small>}</span>
+          <span><strong>{spec?.title || type || 'Imported rule'}</strong>{subtitle && <small>{subtitle}</small>}</span>
           {['hard', 'soft'].includes(rule?.severity) && <Priority value={rule.severity} />}
           <ChevronDown size={16} aria-hidden="true" />
         </button>
         <div id={id + '-rule-' + index} hidden={!open}>{open && <div className="ce-body">
           {editable ? <RuleFields rule={rule} choices={choices} disabled={disabled}
             onChange={(next) => onChange(rules.map((item, n) => n === index ? next : item))} />
-            : <p className="wf-empty">Poți modifica această regulă în editorul JSON.</p>}
+            : <p className="wf-empty">Edit this rule in the JSON editor.</p>}
           {hint && <p className="ce-hint">{hint}</p>}
           <button type="button" className="wf-button ce-remove" disabled={disabled} onClick={() => remove(index)}>
-            <Trash2 size={15} aria-hidden="true" />Elimină regula
+            <Trash2 size={15} aria-hidden="true" />Remove rule
           </button>
         </div>}</div>
       </li>;
     })}</ul>}
-    {!rules.length && <p className="wf-empty">Schița nu conține reguli suplimentare.</p>}
+    {!rules.length && <p className="wf-empty">This draft has no additional rules.</p>}
     {adding ? <div className="ce-add">
-      <h3>Regulă nouă</h3>
+      <h3>New rule</h3>
       <RuleFields rule={adding} choices={choices} onChange={setAdding} isNew disabled={disabled} />
       {addHint && <p className="ce-hint" id={id + '-hint'}>{addHint}</p>}
       <div className="wf-actions">
         <button className="wf-button wf-button-primary" type="button" disabled={disabled || Boolean(addHint)} aria-describedby={addHint ? id + '-hint' : undefined}
           onClick={() => { onChange([...rules, { ...adding, constraint_id: newId(rules), source_text: null }]); endAdd(); }}>
-          <Plus size={16} aria-hidden="true" />Adaugă în schiță
+          <Plus size={16} aria-hidden="true" />Add to draft
         </button>
-        <button type="button" className="wf-button" disabled={disabled} onClick={endAdd}>Renunță</button>
+        <button type="button" className="wf-button" disabled={disabled} onClick={endAdd}>Cancel</button>
       </div>
     </div> : firstType ? <button type="button" ref={addButton} className="wf-button" onClick={startAdd} disabled={disabled}>
-      <Plus size={16} aria-hidden="true" />Adaugă regulă
-    </button> : <p className="ce-hint">Completează mai întâi clasele, profesorii, sălile sau lecțiile în schiță. Pentru indisponibilități ai nevoie și de intervale.</p>}
+      <Plus size={16} aria-hidden="true" />Add rule
+    </button> : <p className="ce-hint">Add classes, teachers, rooms or lessons to the draft first. Availability rules also require time slots.</p>}
   </div>;
 }

@@ -71,7 +71,7 @@ export async function runSessionOperation(callback, { request, sessionId = null,
   const outcome = { session: null, error: null, reconciliationError: null, stale: false };
   function validateSession(result) {
     if (!result?.session_id || !result.models || (sessionId && result.session_id !== sessionId)) {
-      throw Object.assign(new Error('Serverul a returnat o sesiune incompletă. Actualizează sesiunea pentru a continua.'), { code: 'invalid_response' });
+      throw Object.assign(new Error('The server returned an incomplete session. Refresh the session to continue.'), { code: 'invalid_response' });
     }
     return result;
   }

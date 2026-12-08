@@ -90,7 +90,7 @@ function Install-TaipDockerDesktop {
         $winget = Get-Command 'winget.exe' -ErrorAction SilentlyContinue
     }
     if (-not $winget) {
-        throw 'Windows App Installer (winget) is unavailable. Install Docker Desktop using the official Windows instructions: https://docs.docker.com/desktop/setup/install/windows-install/ . Then run Start-TAIP.cmd again.'
+        throw 'Windows App Installer (winget) is unavailable. Install Docker Desktop using the official Windows instructions: https://docs.docker.com/desktop/setup/install/windows-install/ . Then run Start-TrustTable.cmd again.'
     }
     Write-Host 'Installing Docker Desktop. Windows may request administrator approval.'
     $result = Invoke-TaipProcess -FilePath $winget.Source -Arguments @(
@@ -98,10 +98,10 @@ function Install-TaipDockerDesktop {
         '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
     ) -TimeoutSeconds 1200
     if ($result.ExitCode -in @(-1978334967, -1978334966, -1978334965, 3010, 1641)) {
-        throw 'Docker Desktop installation requires a Windows restart. Save your work, restart Windows, then run Start-TAIP.cmd again.'
+        throw 'Docker Desktop installation requires a Windows restart. Save your work, restart Windows, then run Start-TrustTable.cmd again.'
     }
     if ($result.ExitCode -ne 0) {
-        throw "Docker Desktop installation did not complete (exit code $($result.ExitCode)). Check Windows administrator approval and install prerequisites at https://docs.docker.com/desktop/setup/install/windows-install/ . If Windows requests a restart, restart Windows and run Start-TAIP.cmd again."
+        throw "Docker Desktop installation did not complete (exit code $($result.ExitCode)). Check Windows administrator approval and install prerequisites at https://docs.docker.com/desktop/setup/install/windows-install/ . If Windows requests a restart, restart Windows and run Start-TrustTable.cmd again."
     }
 }
 
@@ -117,11 +117,11 @@ function Ensure-TaipDocker {
 
     $installation = Get-TaipDockerInstallation
     if (-not $installation) {
-        if (-not $AllowInstall) { throw 'Docker Desktop is not installed. Install it and run Start-TAIP.cmd again.' }
+        if (-not $AllowInstall) { throw 'Docker Desktop is not installed. Install it and run Start-TrustTable.cmd again.' }
         Install-TaipDockerDesktop
         $installation = Get-TaipDockerInstallation
         if (-not $installation) {
-            throw 'Docker Desktop installation finished but its CLI is unavailable. Finish Docker Desktop setup, restart Windows if requested, then run Start-TAIP.cmd again.'
+            throw 'Docker Desktop installation finished but its CLI is unavailable. Finish Docker Desktop setup, restart Windows if requested, then run Start-TrustTable.cmd again.'
         }
     }
     $docker = Get-TaipLocalDockerContext -Executable $installation.Executable
@@ -132,16 +132,16 @@ function Ensure-TaipDocker {
     try {
         $start = Invoke-TaipProcess -FilePath $installation.Executable -Arguments @('desktop', 'start', '--timeout', '180') -TimeoutSeconds 195 -Environment (Get-TaipDockerEnvironment)
     } catch {
-        throw 'Docker Desktop startup timed out or could not start. Open Docker Desktop, complete its setup, and enable the WSL 2 backend. If Windows requests administrator approval or a restart, complete that step and run Start-TAIP.cmd again.'
+        throw 'Docker Desktop startup timed out or could not start. Open Docker Desktop, complete its setup, and enable the WSL 2 backend. If Windows requests administrator approval or a restart, complete that step and run Start-TrustTable.cmd again.'
     }
     if ($start.ExitCode -ne 0) {
         if (($start.StdErr + $start.StdOut) -match '(?i)unknown (command|flag)|not a docker command|not recognized') {
             if (-not $installation.DesktopExecutable) {
-                throw 'This Docker CLI cannot start Docker Desktop. Open Docker Desktop manually, select Linux containers with the WSL 2 backend, and run Start-TAIP.cmd again.'
+                throw 'This Docker CLI cannot start Docker Desktop. Open Docker Desktop manually, select Linux containers with the WSL 2 backend, and run Start-TrustTable.cmd again.'
             }
             Start-Process -FilePath $installation.DesktopExecutable -WindowStyle Hidden -ErrorAction Stop | Out-Null
         } else {
-            throw 'Docker Desktop could not start its Linux engine. Open Docker Desktop and check the WSL 2 setup, virtualization, and any administrator approval. If requested, update WSL and restart Windows, then run Start-TAIP.cmd again.'
+            throw 'Docker Desktop could not start its Linux engine. Open Docker Desktop and check the WSL 2 setup, virtualization, and any administrator approval. If requested, update WSL and restart Windows, then run Start-TrustTable.cmd again.'
         }
     }
     # A finite attempt count and short command timeouts bound even an unresponsive daemon.
@@ -153,5 +153,5 @@ function Ensure-TaipDocker {
         } catch { }
         Start-Sleep -Seconds 2
     }
-    throw 'Docker Desktop did not provide a local Linux engine within 180 seconds. Open Docker Desktop, select Linux containers and the WSL 2 backend, and complete any WSL update or administrator approval. Restart Windows if requested, then run Start-TAIP.cmd again. Remote Docker contexts are not supported.'
+    throw 'Docker Desktop did not provide a local Linux engine within 180 seconds. Open Docker Desktop, select Linux containers and the WSL 2 backend, and complete any WSL update or administrator approval. Restart Windows if requested, then run Start-TrustTable.cmd again. Remote Docker contexts are not supported.'
 }

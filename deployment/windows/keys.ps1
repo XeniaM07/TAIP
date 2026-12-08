@@ -156,7 +156,7 @@ function New-TaipKeyTemplate {
 
     $defaults = Get-TaipProviderModelDefaults
     $text = @(
-        '# TAIP provider configuration: keep this file private.',
+        '# TrustTable provider configuration: keep this file private.',
         '# Leave the three keys blank for mock mode, or fill all three for live mode.',
         '# Optional MODE=mock forces mock mode; MODE=live requires all three keys.',
         '# Live requests may incur provider charges. Startup never performs generation.',

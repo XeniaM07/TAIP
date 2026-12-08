@@ -63,13 +63,19 @@ _MOCK_LEGACY_DEMO_PROMPT = (
     "Cerințele sunt o oră de Matematică pe săptămână pentru fiecare clasă, cu profesorul indicat."
 )
 _MOCK_MONDAY_SLOTS = (
-    TimeSlot("luni-1", Weekday.MONDAY, 1, "08:00", "08:50"),
-    TimeSlot("luni-2", Weekday.MONDAY, 2, "09:00", "09:50"),
-    TimeSlot("luni-3", Weekday.MONDAY, 3, "10:10", "11:00"),
-    TimeSlot("luni-4", Weekday.MONDAY, 4, "11:10", "12:00"),
+    TimeSlot("monday-1", Weekday.MONDAY, 1, "08:00", "08:50"),
+    TimeSlot("monday-2", Weekday.MONDAY, 2, "09:00", "09:50"),
+    TimeSlot("monday-3", Weekday.MONDAY, 3, "10:10", "11:00"),
+    TimeSlot("monday-4", Weekday.MONDAY, 4, "11:10", "12:00"),
 )
-MOCK_DEMO_PROMPT = _MOCK_LEGACY_DEMO_PROMPT + " Programul de luni este " + ", ".join(
-    f"{slot.slot_id} ({slot.start_time}–{slot.end_time})" for slot in _MOCK_MONDAY_SLOTS
+MOCK_DEMO_PROMPT = (
+    "Schedule one Mathematics lesson per week for each of two classes. "
+    "Class 1 has 24 students and is taught by Teacher 1. Class 2 has 22 students and is taught by Teacher 2. "
+    "Both teachers teach Mathematics. Room 1 and Room 2 each seat 30 students. "
+    "The available periods on Monday are "
+) + ", ".join(f"{slot.period} ({slot.start_time}–{slot.end_time})" for slot in _MOCK_MONDAY_SLOTS) + "."
+_MOCK_PREVIOUS_DEMO_WITH_CLOCKS = _MOCK_LEGACY_DEMO_PROMPT + " Programul de luni este " + ", ".join(
+    f"luni-{slot.period} ({slot.start_time}–{slot.end_time})" for slot in _MOCK_MONDAY_SLOTS
 ) + "."
 
 
@@ -254,8 +260,15 @@ class MockTimetableProvider:
         prompt = problem.prompt.strip()
         if prompt == MOCK_DEMO_PROMPT:
             time_slots = _MOCK_MONDAY_SLOTS
-        elif prompt == _MOCK_LEGACY_DEMO_PROMPT:
-            time_slots = tuple(TimeSlot(slot.slot_id, slot.day, slot.period) for slot in _MOCK_MONDAY_SLOTS)
+            class_name, teacher_name, subject_name, room_name = "Class", "Teacher", "Mathematics", "Room"
+        elif prompt in (_MOCK_LEGACY_DEMO_PROMPT, _MOCK_PREVIOUS_DEMO_WITH_CLOCKS):
+            with_clocks = prompt == _MOCK_PREVIOUS_DEMO_WITH_CLOCKS
+            time_slots = tuple(
+                TimeSlot(f"luni-{slot.period}", slot.day, slot.period,
+                         slot.start_time if with_clocks else None, slot.end_time if with_clocks else None)
+                for slot in _MOCK_MONDAY_SLOTS
+            )
+            class_name, teacher_name, subject_name, room_name = "Clasa", "Profesor", "Matematică", "Sala"
         else:
             return ExtractionProposal(
                 str(uuid4()), problem.problem_id, self.model_id, TimetableData(),
@@ -266,10 +279,10 @@ class MockTimetableProvider:
                 raw_response="Mock provider did not interpret this prompt.",
             )
         data = TimetableData(
-            classes=(SchoolClass("class-1", "Clasa 1", 24), SchoolClass("class-2", "Clasa 2", 22)),
-            teachers=(Teacher("teacher-1", "Profesor 1", ("subject-1",)), Teacher("teacher-2", "Profesor 2", ("subject-1",))),
-            subjects=(Subject("subject-1", "Matematică"),),
-            rooms=(Room("room-1", "Sala 1", 30), Room("room-2", "Sala 2", 30)),
+            classes=(SchoolClass("class-1", f"{class_name} 1", 24), SchoolClass("class-2", f"{class_name} 2", 22)),
+            teachers=tuple(Teacher(f"teacher-{i}", f"{teacher_name} {i}", ("subject-1",)) for i in (1, 2)),
+            subjects=(Subject("subject-1", subject_name),),
+            rooms=tuple(Room(f"room-{i}", f"{room_name} {i}", 30) for i in (1, 2)),
             time_slots=time_slots,
             requirements=(
                 TeachingRequirement("req-1", "class-1", "subject-1", "teacher-1", 1),

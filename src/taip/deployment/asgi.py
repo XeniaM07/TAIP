@@ -86,7 +86,7 @@ async def send_json(send: Send, status: int, code: str, *, retry_after_seconds: 
     if retry_after_seconds is not None and math.isfinite(retry_after_seconds):
         headers.append((b"retry-after", str(max(1, math.ceil(retry_after_seconds))).encode()))
     if challenge == "Basic":
-        headers.append((b"www-authenticate", b'Basic realm="TAIP", charset="UTF-8"'))
+        headers.append((b"www-authenticate", b'Basic realm="TrustTable", charset="UTF-8"'))
     elif challenge == "Bearer":
         headers.append((b"www-authenticate", b"Bearer"))
     await send({"type": "http.response.start", "status": status, "headers": headers})

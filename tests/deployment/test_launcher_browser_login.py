@@ -86,7 +86,7 @@ $messages=@(foreach ($origin in $origins) {
 @{Messages=$messages;Calls=$script:FactoryCalls}
 """)
         self.assertEqual(result["Calls"], 0)
-        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TAIP.cmd again."})
+        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TrustTable.cmd again."})
         self.assertNotIn("unexpected-success", result["Messages"])
         self.assertNotIn("private", " ".join(result["Messages"]))
 
@@ -98,7 +98,7 @@ $messages=@(foreach ($token in @('synthetic-short-private', (('x'*64)+"`n"), (('
 @{Messages=$messages;Calls=$script:FactoryCalls}
 """)
         self.assertEqual(result["Calls"], 0)
-        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TAIP.cmd again."})
+        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TrustTable.cmd again."})
         self.assertNotIn("synthetic-short-private", " ".join(result["Messages"]))
 
     def test_malformed_or_oversized_code_responses_fail_without_echoing_body(self):
@@ -111,7 +111,7 @@ $messages=@(foreach ($payload in $payloads) {
 @{Messages=$messages;Calls=$script:FactoryCalls}
 """)
         self.assertEqual(result["Calls"], 8)
-        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TAIP.cmd again."})
+        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TrustTable.cmd again."})
         self.assertNotIn("unexpected-success", result["Messages"])
         self.assertNotIn("synthetic-sensitive-response", " ".join(result["Messages"]))
 
@@ -136,7 +136,7 @@ try { New-TaipBrowserLaunchCode -Origin 'https://localhost:8443' -AccessToken ('
 @{Messages=$messages;Calls=$script:FactoryCalls;Disposed=$script:ResponseDisposed}
 """)
         self.assertEqual(result["Calls"], 4)
-        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TAIP.cmd again."})
+        self.assertEqual(set(result["Messages"]), {"Could not create an automatic browser login. Run Start-TrustTable.cmd again."})
         self.assertNotIn("unexpected-success", result["Messages"])
         self.assertTrue(result["Disposed"])
 
@@ -177,7 +177,7 @@ $script:ResponseText='not-json synthetic-sensitive-response'
 try { New-TaipBrowserLaunchCode -Origin 'https://localhost:8443' -AccessToken ('x'*64) | Out-Null; $message='unexpected-success' } catch { $message=$_.Exception.Message }
 @{Message=$message}
 """)
-        self.assertEqual(result["Message"], "Could not create an automatic browser login. Run Start-TAIP.cmd again.")
+        self.assertEqual(result["Message"], "Could not create an automatic browser login. Run Start-TrustTable.cmd again.")
 
     def test_browser_error_never_echoes_ephemeral_fragment_code(self):
         result = self.exercise(r"""

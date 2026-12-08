@@ -67,7 +67,7 @@ def create_cloud_run_app():
     frontend = Path(os.environ.get("TAIP_FRONTEND_DIR", "/app/web"))
     index = frontend / "index.html"
     if not index.is_file():
-        raise RuntimeError("The compiled TAIP frontend is missing.")
+        raise RuntimeError("The compiled TrustTable frontend is missing.")
     token = _secret_token(os.environ.get("TAIP_ACCESS_TOKEN"), "TAIP_ACCESS_TOKEN")
     credential = CredentialVerifier(hashlib.sha256(token.encode("ascii")).digest())
     assets = StaticFiles(directory=frontend / "assets")

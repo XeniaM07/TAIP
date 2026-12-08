@@ -1,10 +1,10 @@
-# TAIP
+# TrustTable
 
-Python project for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. The FastAPI backend and React client extract, review, generate, and independently verify school timetables.
+TrustTable is a school timetable studio built for the **AI-Assisted Mathematical Problem Solving and Evidence Verification Platform**. The FastAPI backend and React client extract, review, generate, and independently verify school timetables.
 
 ## Scope
 
-The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenRouter. The Windows launcher configures the protected local HTTPS profile.
+The application starts with mock providers by default. Local and protected Docker deployments can opt in to Gemini, Groq, and OpenRouter. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ npm run dev
 
 Open `http://localhost:5173` for the studio and `http://127.0.0.1:8000/docs` for the API. The studio opens on a labeled example week. Filter by class, switch between the calendar and list, or select a lesson to inspect its teacher, room and verification findings. The calendar uses the times supplied for each day. For periods with no times, you can enter a bell schedule for this browser.
 
-Choose **Sesiune nouă** to create a session. In mock mode, use the prefilled prompt to extract the demonstration timetable with explicit clock times. A custom prompt starts with an empty draft for manual data entry. Under **Date extrase**, select **Intervale** to change the bell times for a day or **Reguli** to add and edit constraints. Save the draft, confirm it, generate a timetable and run verification. **Reguli și verificare** shows the rules and affected lessons. **Comparație** summarizes the independent model workspaces.
+Choose **New session** to create a session. In mock mode, use the prefilled prompt to extract the demonstration timetable with explicit clock times. A custom prompt starts with an empty draft for manual data entry. Under **Extracted data**, select **Time slots** to change the bell times for a day or **Rules** to add and edit constraints. Save the draft, confirm it, generate a timetable and run verification. **Rules & verification** shows the rules and affected lessons. **Compare models** summarizes the independent model workspaces.
 
 ### Run with Docker
 

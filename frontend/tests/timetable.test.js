@@ -38,12 +38,12 @@ test('clock labels preserve incomplete data and distinguish local preferences fr
   assert.deepEqual(slotTime(data.time_slots[0], bells), {
     start: '09:00', end: '09:50', label: '09:00–09:50', local: false,
   });
-  assert.equal(slotTime({ period: 1 }).label, 'Ora 1');
+  assert.equal(slotTime({ period: 1 }).label, 'Period 1');
   assert.deepEqual(slotTime({ period: 1 }, bells), {
     start: '08:15', end: '09:00', label: '08:15–09:00', local: true,
   });
-  assert.equal(slotTime({ period: 1, start_time: '10:00' }, bells).label, 'De la 10:00');
-  assert.equal(slotTime({ period: 1, end_time: '10:50' }, bells).label, 'Până la 10:50');
+  assert.equal(slotTime({ period: 1, start_time: '10:00' }, bells).label, 'From 10:00');
+  assert.equal(slotTime({ period: 1, end_time: '10:50' }, bells).label, 'Until 10:50');
   assert.equal(validBellRange('24:00', '25:00'), false);
   assert.equal(validBellRange('10:50', '10:00'), false);
 });
@@ -52,8 +52,8 @@ test('unmapped times and unresolved requirements remain inspectable', () => {
   const orphan = { ...math, slot_id: 'unlisted', requirement_id: 'unknown-req' };
   const model = buildTimetable(data, { assignments: [math, orphan] });
   assert.equal(model.lessons.length, 2);
-  assert.equal(model.unplaced[0].subject, 'Cerință unknown-req');
-  assert.equal(model.unplaced[0].time.label, 'Interval necunoscut');
+  assert.equal(model.unplaced[0].subject, 'Requirement unknown-req');
+  assert.equal(model.unplaced[0].time.label, 'Unknown time slot');
 });
 
 test('findings link to exact assignments, including duplicate occurrences in different rooms', () => {

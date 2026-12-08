@@ -3,30 +3,30 @@ import { validBellRange } from './timetable.js';
 import { ArrowUpRight, BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, ChevronRight, ClipboardList, FlaskConical, Layers3, Menu, Plus, ScanLine, ShieldCheck, UsersRound, X } from 'lucide-react';
 
 export const pages = {
-  orar: { label: 'Orar', title: 'Orar săptămânal', icon: CalendarDays },
-  cerinte: { label: 'Cerințe', title: 'Cerințele orarului', icon: ClipboardList },
-  reguli: { label: 'Reguli și verificare', title: 'Reguli și verificare', icon: ShieldCheck },
-  comparatie: { label: 'Comparație', title: 'Comparația modelelor', icon: ChartNoAxesColumnIncreasing },
+  timetable: { label: 'Timetable', title: 'Weekly timetable', icon: CalendarDays },
+  requirements: { label: 'Requirements', title: 'Timetable requirements', icon: ClipboardList },
+  rules: { label: 'Rules & verification', title: 'Rules & verification', icon: ShieldCheck },
+  comparison: { label: 'Compare models', title: 'Model comparison', icon: ChartNoAxesColumnIncreasing },
 };
 
 const week = [
-  ['monday', 'Luni', 'Lu'], ['tuesday', 'Marți', 'Ma'], ['wednesday', 'Miercuri', 'Mi'],
-  ['thursday', 'Joi', 'Jo'], ['friday', 'Vineri', 'Vi'],
+  ['monday', 'Monday', 'Mo'], ['tuesday', 'Tuesday', 'Tu'], ['wednesday', 'Wednesday', 'We'],
+  ['thursday', 'Thursday', 'Th'], ['friday', 'Friday', 'Fr'],
 ];
 
 function Brand() {
-  return <span className="studio-brand"><span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><span>TAIP<span className="brand-dot">.</span></span></span>;
+  return <span className="studio-brand"><span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><span>Trust<span className="brand-accent">Table</span></span></span>;
 }
 
 export function Sidebar({ page, onNavigate, verification, isExample, closeMenu, mobileOpen, navRef }) {
   const score = verification?.compliance;
-  const verdict = { verified: 'Orar valid', failed: 'Încălcări găsite', inconclusive: 'Rezultat neconcludent' }[verification?.status] || 'De verificat';
-  return <aside id="studio-sidebar" role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label="Meniu TAIP Studio" className={'studio-sidebar' + (mobileOpen ? ' mobile-open' : '')} ref={navRef}>
-    <div className="sidebar-head"><a href="#orar" aria-label="TAIP · Orar" onClick={e => { e.preventDefault(); onNavigate('orar'); }}><Brand /></a>
-      <button className="mobile-close icon-btn" aria-label="Închide meniul" onClick={closeMenu}><X size={20} /></button></div>
+  const verdict = { verified: 'Valid timetable', failed: 'Violations found', inconclusive: 'Inconclusive' }[verification?.status] || 'Not yet verified';
+  return <aside id="studio-sidebar" role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label="TrustTable menu" className={'studio-sidebar' + (mobileOpen ? ' mobile-open' : '')} ref={navRef}>
+    <div className="sidebar-head"><a href="#timetable" aria-label="TrustTable timetable" onClick={e => { e.preventDefault(); onNavigate('timetable'); }}><Brand /></a>
+      <button className="mobile-close icon-btn" aria-label="Close menu" onClick={closeMenu}><X size={20} /></button></div>
     <div className="sidebar-body">
-      <div className="sidebar-caption">Spațiu de lucru</div>
-      <nav aria-label="Navigare principală">{Object.entries(pages).map(([id, {label, icon: Icon}]) =>
+      <div className="sidebar-caption">Workspace</div>
+      <nav aria-label="Main navigation">{Object.entries(pages).map(([id, {label, icon: Icon}]) =>
         <a key={id} href={'#'+id} aria-current={page === id ? 'page' : undefined} onClick={e => {
           if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
           e.preventDefault(); onNavigate(id);
@@ -34,30 +34,30 @@ export function Sidebar({ page, onNavigate, verification, isExample, closeMenu, 
       )}</nav>
     </div>
     <div className="sidebar-art" aria-hidden="true" />
-    <div className="sidebar-foot"><button className="sidebar-verdict" onClick={() => onNavigate('reguli')}>
-      <span className="side-v-title"><ScanLine size={16} aria-hidden="true" />{isExample ? 'Verificarea exemplului' : 'Verificarea orarului'}<ArrowUpRight size={14} aria-hidden="true" /></span>
+    <div className="sidebar-foot"><button className="sidebar-verdict" onClick={() => onNavigate('rules')}>
+      <span className="side-v-title"><ScanLine size={16} aria-hidden="true" />{isExample ? 'Example verification' : 'Timetable verification'}<ArrowUpRight size={14} aria-hidden="true" /></span>
       <strong>{verdict}</strong>
-      {score && <><progress aria-label="Conformitatea lecțiilor" value={score.compliant_lessons} max={score.required_lessons || 1} />
-        <small>{score.compliant_lessons} din {score.required_lessons} lecții conforme</small></>}
+      {score && <><progress aria-label="Lesson compliance" value={score.compliant_lessons} max={score.required_lessons || 1} />
+        <small>{score.compliant_lessons} of {score.required_lessons} lessons compliant</small></>}
     </button></div>
   </aside>;
 }
 
 export function Topbar({ page, runtime, runtimeFailed, onNew, busy, onOpenMenu, menuOpen, openerRef }) {
   const mode = runtime?.mode;
-  const status = mode === 'live' ? 'AI live' : mode === 'mock' ? 'Mod demonstrativ'
-    : mode ? 'Model configurat' : runtimeFailed ? 'Serviciu indisponibil' : 'Conectare…';
+  const status = mode === 'live' ? 'Live AI' : mode === 'mock' ? 'Demo mode'
+    : mode ? 'Model configured' : runtimeFailed ? 'Service unavailable' : 'Connecting…';
   return <header className="studio-topbar">
-    <div className="topbar-path"><button className="mobile-toggle icon-btn" type="button" ref={openerRef} aria-controls="studio-sidebar" aria-expanded={menuOpen} aria-label="Deschide meniul" onClick={onOpenMenu}><Menu size={21}/></button>
-      <Layers3 size={18} aria-hidden="true" /><span>Studio</span><ChevronRight size={13} aria-hidden="true" /><strong>{pages[page].label}</strong></div>
+    <div className="topbar-path"><button className="mobile-toggle icon-btn" type="button" ref={openerRef} aria-controls="studio-sidebar" aria-expanded={menuOpen} aria-label="Open menu" onClick={onOpenMenu}><Menu size={21}/></button>
+      <Layers3 size={18} aria-hidden="true" /><span className="topbar-product">TrustTable</span><ChevronRight size={13} aria-hidden="true" /><strong>{pages[page].label}</strong></div>
     <div className="topbar-actions"><span title={status} className={'mode-pill ' + (mode ? 'connected' : '')}><i />{status}</span>
-      <button type="button" className="new-session" onClick={onNew} disabled={busy}><Plus size={16} aria-hidden="true" />Sesiune nouă</button></div>
+      <button type="button" className="new-session" onClick={onNew} disabled={busy}><Plus size={16} aria-hidden="true" />New session</button></div>
   </header>;
 }
 
 const slotDaySpan = (slots = []) => {
   const days = week.filter(([key]) => slots.some(slot => slot.day === key));
-  if (days.length === 5) return 'Luni – Vineri';
+  if (days.length === 5) return 'Monday – Friday';
   return days.map(([,label]) => label).join(', ');
 };
 
@@ -70,11 +70,11 @@ export function PageHeading({ page, example, data, session, catalog, selectedMod
     const last = slots.reduce((time, slot) => slot.end_time > time ? slot.end_time : time, slots[0].end_time);
     hours = first + '–' + last;
   }
-  const title = composing && page === 'cerinte' ? 'Sesiune nouă' : pages[page].title;
+  const title = composing && page === 'requirements' ? 'New session' : pages[page].title;
   return <div className="page-heading"><div><div className="heading-line"><h1 id="page-title" tabIndex="-1">{title}</h1>
-    {example && ['orar','reguli'].includes(page) && <span className="example-pill"><FlaskConical size={13} aria-hidden="true" />Exemplu</span>}</div>
-    {page === 'orar' && span && <p className="schedule-range"><CalendarDays size={15} aria-hidden="true" />{span}{hours && <><i />{hours}</>}</p>}</div>
-    {session && !composing && ['orar','reguli'].includes(page) && <label className="global-model">Model activ
+    {example && ['timetable','rules'].includes(page) && <span className="example-pill"><FlaskConical size={13} aria-hidden="true" />Example</span>}</div>
+    {page === 'timetable' && span && <p className="schedule-range"><CalendarDays size={15} aria-hidden="true" />{span}{hours && <><i />{hours}</>}</p>}</div>
+    {session && !composing && ['timetable','rules'].includes(page) && <label className="global-model">Active model
       <select value={selectedModel} disabled={busy} onChange={e => selectModel(e.target.value)}>{catalog.map(m => <option key={m.model_id} value={m.model_id}>{m.label || m.model_id}</option>)}</select></label>}
   </div>;
 }
@@ -92,13 +92,13 @@ export function Overview({ data, solution }) {
   }, [data, assigned]);
   const max = Math.max(1, ...counts.map(d => d.count));
   const classes = data?.classes || [], subjects = data?.subjects || [], teachers = data?.teachers || [];
-  return <section className="overview" aria-label="Rezumatul orarului">
-    <div className="metric lesson-metric"><div className="metric-content"><span className="metric-label"><BookOpen size={16} />Lecții programate</span><strong>{assigned?.length ?? '—'}</strong></div>
+  return <section className="overview" aria-label="Timetable overview">
+    <div className="metric lesson-metric"><div className="metric-content"><span className="metric-label"><BookOpen size={16} />Scheduled lessons</span><strong>{assigned?.length ?? '—'}</strong></div>
       {assigned && <div className="week-bars" role="img" aria-label={counts.map(d => d.label+' '+d.count).join(', ')}>{counts.map(d =>
-        <span key={d.short} title={d.label+' · '+d.count+' lecții'}><i style={{height: (d.count ? 8 + 27*d.count/max : 3)+'px'}} /><small>{d.short}</small></span>)}</div>}</div>
-    <div className="metric"><div className="metric-content"><span className="metric-label"><UsersRound size={16} />Clase</span><strong>{data ? classes.length : '—'}</strong></div>
+        <span key={d.short} title={d.label+' · '+d.count+ (d.count === 1 ? ' lesson' : ' lessons')}><i style={{height: (d.count ? 8 + 27*d.count/max : 3)+'px'}} /><small>{d.short}</small></span>)}</div>}</div>
+    <div className="metric"><div className="metric-content"><span className="metric-label"><UsersRound size={16} />Classes</span><strong>{data ? classes.length : '—'}</strong></div>
       {classes.length > 0 && <div className="class-tokens">{classes.slice(0,3).map(c => <span key={c.class_id} title={c.name}>{c.name}</span>)}{classes.length>3 && <span>+{classes.length-3}</span>}</div>}</div>
-    <div className="metric"><div className="metric-content"><span className="metric-label"><Layers3 size={16} />Discipline</span><strong>{data ? subjects.length : '—'}</strong></div>
-      {data && <div className="staff-count"><span className="staff-icon"><UsersRound size={16} /></span><span>{teachers.length} {teachers.length === 1 ? 'profesor' : 'profesori'}</span></div>}</div>
+    <div className="metric"><div className="metric-content"><span className="metric-label"><Layers3 size={16} />Subjects</span><strong>{data ? subjects.length : '—'}</strong></div>
+      {data && <div className="staff-count"><span className="staff-icon"><UsersRound size={16} /></span><span>{teachers.length} {teachers.length === 1 ? 'teacher' : 'teachers'}</span></div>}</div>
   </section>;
 }

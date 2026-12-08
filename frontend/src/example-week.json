@@ -20,15 +20,15 @@
     "subjects": [
       {
         "subject_id": "mat",
-        "name": "Matematică"
+        "name": "Mathematics"
       },
       {
         "subject_id": "info",
-        "name": "Informatică"
+        "name": "Computer Science"
       },
       {
         "subject_id": "fiz",
-        "name": "Fizică"
+        "name": "Physics"
       }
     ],
     "teachers": [
@@ -57,24 +57,24 @@
     "rooms": [
       {
         "room_id": "101",
-        "name": "Sala 101",
+        "name": "Room 101",
         "capacity": 30,
         "features": []
       },
       {
         "room_id": "lab-i",
-        "name": "Lab. informatică",
+        "name": "Computer Lab",
         "capacity": 30,
         "features": [
-          "calculatoare"
+          "computers"
         ]
       },
       {
         "room_id": "lab-f",
-        "name": "Lab. fizică",
+        "name": "Physics Lab",
         "capacity": 32,
         "features": [
-          "fizică"
+          "physics equipment"
         ]
       }
     ],
@@ -297,7 +297,7 @@
           ]
         },
         "weight": 1,
-        "source_text": "Ana Popa este indisponibilă marți la prima oră."
+        "source_text": "Ana Popa is unavailable during the first period on Tuesday."
       },
       {
         "constraint_id": "r2",
@@ -305,10 +305,10 @@
         "severity": "hard",
         "parameters": {
           "requirement_id": "9a-info",
-          "feature": "calculatoare"
+          "feature": "computers"
         },
         "weight": 1,
-        "source_text": "Clasa 9A are nevoie de calculatoare la informatică."
+        "source_text": "Class 9A needs computers for Computer Science."
       },
       {
         "constraint_id": "r3",
@@ -319,7 +319,7 @@
           "maximum": 2
         },
         "weight": 1,
-        "source_text": "Clasa 9B are cel mult două lecții pe zi."
+        "source_text": "Class 9B can have at most two lessons per day."
       },
       {
         "constraint_id": "r4",
@@ -346,14 +346,14 @@
           ]
         },
         "weight": 1,
-        "source_text": "Mihai Ionescu preferă primele trei ore ale zilei."
+        "source_text": "Mihai Ionescu prefers to teach during the first three periods of the day."
       }
     ]
   },
   "solution": {
-    "solution_id": "orar-exemplu",
-    "snapshot_id": "exemplu-v1",
-    "model_id": "exemplu",
+    "solution_id": "example-timetable",
+    "snapshot_id": "example-v1",
+    "model_id": "example",
     "assignments": [
       {
         "requirement_id": "9a-mat",
@@ -448,8 +448,8 @@
     ]
   },
   "verification": {
-    "solution_id": "orar-exemplu",
-    "snapshot_id": "exemplu-v1",
+    "solution_id": "example-timetable",
+    "snapshot_id": "example-v1",
     "status": "verified",
     "violations": [],
     "soft_penalty": 0,

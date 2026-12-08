@@ -47,9 +47,10 @@ class WindowsLauncherTests(unittest.TestCase):
         return json.loads(result.stdout.lstrip("\ufeff"))
 
     def test_entrypoint_uses_its_own_directory_without_installing_host_python(self):
-        source = (ROOT / "Start-TAIP.cmd").read_text(encoding="utf-8")
+        source = (ROOT / "Start-TrustTable.cmd").read_text(encoding="utf-8")
         self.assertIn('%~dp0deployment\\windows\\start.ps1', source)
         self.assertIn("-NoProfile", source)
+        self.assertIn(r'%~dp0Start-TrustTable.cmd', (ROOT / "Start-TAIP.cmd").read_text(encoding="utf-8"))
         self.assertNotIn("python", source.lower())
         result = self.exercise("'loaded-without-starting'")
         self.assertEqual(result, "loaded-without-starting")

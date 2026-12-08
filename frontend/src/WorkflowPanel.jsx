@@ -4,55 +4,54 @@ import { DAY_NAMES } from './timetable.js';
 import ConstraintEditor from './ConstraintEditor.jsx';
 import './workflow-panel.css';
 
-const numberFormat = new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 3 });
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
 const number = (value) => Number.isFinite(value) ? numberFormat.format(value) : '—';
 const statuses = {
-  PENDING: 'În așteptare', DRAFT: 'În revizuire', CONFIRMED: 'Confirmat',
-  EXTRACTING: 'În extragere', SOLVING: 'În generare', COMPLETED: 'Generat', FAILED: 'Necesită atenție',
+  PENDING: 'Pending', DRAFT: 'Ready for review', CONFIRMED: 'Confirmed',
+  EXTRACTING: 'Extracting', SOLVING: 'Generating', COMPLETED: 'Generated', FAILED: 'Needs attention',
 };
-const stages = ['Descriere', 'Revizuire', 'Generare', 'Verificare'];
+const stages = ['Describe', 'Review', 'Generate', 'Verify'];
 const groups = {
-  requirements: ['Lecții', 'requirement_id'], constraints: ['Reguli', 'constraint_id'], time_slots: ['Intervale', 'slot_id'],
-  classes: ['Clase', 'class_id'], teachers: ['Profesori', 'teacher_id'],
-  rooms: ['Săli', 'room_id'], subjects: ['Discipline', 'subject_id'],
+  requirements: ['Lessons', 'requirement_id'], constraints: ['Rules', 'constraint_id'], time_slots: ['Time slots', 'slot_id'],
+  classes: ['Classes', 'class_id'], teachers: ['Teachers', 'teacher_id'],
+  rooms: ['Rooms', 'room_id'], subjects: ['Subjects', 'subject_id'],
 };
 const failureMessages = {
-  timeout: 'Modelul nu a răspuns în timpul disponibil.',
-  network_error: 'Conexiunea cu furnizorul a fost întreruptă.',
-  rate_limit: 'Furnizorul a atins limita de solicitări.',
-  local_rate_limit: 'Bugetul de solicitări al modelului a fost atins.',
-  admission_unavailable: 'Cotele nu pot fi verificate momentan.',
-  provider_unavailable: 'Furnizorul este temporar indisponibil.',
-  coordinator_busy: 'Alte solicitări sunt în curs.',
-  configuration_error: 'Configurația furnizorului necesită verificare.',
-  auth_error: 'Furnizorul a respins datele de autentificare.',
-  permission_denied: 'Contul nu are acces la modelul ales.',
-  model_unavailable: 'Modelul configurat este indisponibil.',
-  quota_exceeded: 'Cota contului de furnizor a fost epuizată.',
-  request_budget_exceeded: 'Cererea depășește bugetul de tokeni.',
-  invalid_json: 'Modelul a returnat un răspuns JSON invalid.',
-  invalid_schema: 'Răspunsul modelului nu respectă structura orarului.',
-  invalid_envelope: 'Furnizorul a trimis un răspuns cu un format neașteptat.',
-  incomplete_response: 'Răspunsul modelului este incomplet.',
-  output_truncated: 'Răspunsul modelului a depășit limita de lungime.',
-  provider_refusal: 'Furnizorul a refuzat solicitarea.',
-  provider_error: 'Furnizorul a semnalat o eroare.',
-  http_error: 'Furnizorul a respins solicitarea.',
-  unsupported_encoding: 'Formatul răspunsului nu este acceptat.',
-  response_too_large: 'Răspunsul depășește dimensiunea acceptată.',
-  input_too_large: 'Datele depășesc dimensiunea acceptată.',
-  resource_limit: 'Orarul depășește limitele de procesare.',
-  model_mismatch: 'Răspunsul aparține altui model sau altei versiuni.',
-  invalid_request: 'Datele trimise modelului sunt invalide.',
-  invalid_response: 'Răspunsul modelului nu corespunde acestei operații.',
-  unexpected_error: 'Operația nu a putut fi finalizată.',
+  timeout: 'The model timed out.',
+  network_error: 'The connection to the provider was interrupted.',
+  rate_limit: 'The provider’s request limit was reached.',
+  local_rate_limit: 'This model has reached its request budget.',
+  admission_unavailable: 'Quota information is temporarily unavailable.',
+  provider_unavailable: 'The provider is temporarily unavailable.',
+  coordinator_busy: 'Other requests are in progress.',
+  configuration_error: 'Check the provider configuration.',
+  auth_error: 'The provider rejected the credentials.',
+  permission_denied: 'This account cannot access the selected model.',
+  model_unavailable: 'The configured model is unavailable.',
+  quota_exceeded: 'The provider account has reached its quota.',
+  request_budget_exceeded: 'The request exceeds the token budget.',
+  invalid_json: 'The model returned invalid JSON.',
+  invalid_schema: 'The model’s response does not match the timetable format.',
+  invalid_envelope: 'The provider returned an unexpected response format.',
+  incomplete_response: 'The model returned an incomplete response.',
+  output_truncated: 'The model’s response exceeded the length limit.',
+  provider_refusal: 'The provider declined the request.',
+  provider_error: 'The provider reported an error.',
+  http_error: 'The provider rejected the request.',
+  unsupported_encoding: 'This response encoding is unsupported.',
+  response_too_large: 'The response exceeded the size limit.',
+  input_too_large: 'The input exceeded the size limit.',
+  resource_limit: 'The timetable exceeds the processing limits.',
+  model_mismatch: 'The response belongs to a different model or version.',
+  invalid_request: 'The model received invalid input.',
+  invalid_response: 'The model returned an unexpected result for this operation.',
+  unexpected_error: 'The operation could not be completed.',
 };
 const quotaWarnings = {
-  'Configured minute request budget is near its limit.': 'Te apropii de limita de solicitări pe minut.',
-  'Configured daily request budget is near its limit.': 'Te apropii de limita zilnică de solicitări.',
-  'Configured minute token budget is near its limit.': 'Te apropii de limita de tokeni pe minut.',
-  'Configured concurrent request budget is near its limit.': 'Aproape toate solicitările simultane disponibile sunt ocupate.',
-  'Quota information is temporarily unavailable.': 'Informațiile despre cote sunt temporar indisponibile.',
+  'Configured minute request budget is near its limit.': 'The per-minute request limit is almost reached.',
+  'Configured daily request budget is near its limit.': 'The daily request limit is almost reached.',
+  'Configured minute token budget is near its limit.': 'The per-minute token limit is almost reached.',
+  'Configured concurrent request budget is near its limit.': 'Nearly all concurrent request slots are in use.',
 };
 
 function Button({ icon: Icon, children, primary = false, ...props }) {
@@ -61,18 +60,31 @@ function Button({ icon: Icon, children, primary = false, ...props }) {
   </button>;
 }
 
+export function ExtractionStatus({ modelIds, catalog }) {
+  const count = modelIds?.length || 0;
+  const firstModel = count === 1 && catalog.find(model => model.model_id === modelIds[0]);
+  const target = count === 1 ? firstModel?.label || modelIds[0] : count + ' models';
+  return <div className="wf-extraction-status" role="status" aria-atomic="true">
+    {count > 0 && <div className="wf-extraction-indicator">
+      <ScanText size={18} aria-hidden="true" />
+      <span>Extracting requirements with {target}…</span>
+      <span className="wf-extraction-track" aria-hidden="true" />
+    </div>}
+  </div>;
+}
+
 function Progress({ workspace, session }) {
   let current = 0;
   if (session) current = 1;
   if (workspace?.snapshot) current = 2;
   if (workspace?.solution) current = 3;
   const complete = Boolean(workspace?.verification);
-  return <ol className="wf-progress" aria-label="Etapele orarului">
+  return <ol className="wf-progress" aria-label="Timetable workflow">
     {stages.map((label, index) => {
       const done = index < current || complete;
       return <li key={label} data-state={done ? 'done' : index === current ? 'current' : 'next'} aria-current={!done && index === current ? 'step' : undefined}>
         <span className="wf-step-dot" aria-hidden="true">{done ? <Check size={13} strokeWidth={2.8} /> : index + 1}</span>
-        <span>{label}{done && <span className="wf-sr">, finalizată</span>}</span>
+        <span>{label}{done && <span className="wf-sr">, complete</span>}</span>
       </li>;
     })}
   </ol>;
@@ -83,19 +95,19 @@ function PromptEditor({ prompt, runtime, catalog, busy, onPromptChange, onCreate
   const bytes = useMemo(() => new TextEncoder().encode(prompt).length, [prompt]);
   const tooLarge = bytes > 16384;
   return <section className="wf-card wf-composer">
-    <div className="wf-title"><span className="wf-symbol"><FileText size={22} aria-hidden="true" /></span><h2><label htmlFor={id}>Descrierea orarului</label></h2></div>
-    <p className="wf-helper" id={id + '-hint'}>Introdu clasele, profesorii, sălile și intervalele disponibile.</p>
+    <div className="wf-title"><span className="wf-symbol"><FileText size={22} aria-hidden="true" /></span><h2><label htmlFor={id}>Describe your timetable</label></h2></div>
+    <p className="wf-helper" id={id + '-hint'}>Include classes, teachers, rooms and available time slots.</p>
     <textarea id={id} className="wf-prompt" value={prompt} onChange={(event) => onPromptChange(event.target.value)} disabled={busy}
       maxLength={20000} aria-invalid={tooLarge} aria-describedby={id + (tooLarge ? '-limit' : '-hint')} rows={6}
-      placeholder="Clasa a IX-a A are 28 de elevi și două lecții de matematică pe săptămână…" />
-    {tooLarge && <p className="wf-alert" id={id + '-limit'}>Descrierea depășește limita de 16.384 de octeți. Scurteaz-o pentru a continua.</p>}
+      placeholder="Class 9A has 28 students and needs two math lessons a week…" />
+    {tooLarge && <p className="wf-alert" id={id + '-limit'}>Shorten the description to fit the 16,384-byte limit.</p>}
     <div className="wf-actions">
-      <Button primary icon={busy ? LoaderCircle : ArrowRight} disabled={busy || tooLarge || !prompt.trim() || !runtime || !catalog.length} onClick={onCreate}>Creează sesiunea</Button>
+      <Button primary icon={busy ? LoaderCircle : ArrowRight} disabled={busy || tooLarge || !prompt.trim() || !runtime || !catalog.length} onClick={onCreate}>Create session</Button>
       {runtime?.mode === 'mock' && runtime.demo_prompt && prompt !== runtime.demo_prompt &&
-        <Button icon={FileText} disabled={busy} onClick={() => onPromptChange(runtime.demo_prompt)}>Folosește enunțul demo</Button>}
-      {!runtime && <Button icon={RefreshCw} disabled={busy} onClick={onReload}>Reîncarcă modelele</Button>}
+        <Button icon={FileText} disabled={busy} onClick={() => onPromptChange(runtime.demo_prompt)}>Use demo prompt</Button>}
+      {!runtime && <Button icon={RefreshCw} disabled={busy} onClick={onReload}>Reload models</Button>}
     </div>
-    {runtime?.mode === 'mock' && <p className="wf-footnote">În modul demo, extragerea automată folosește enunțul demonstrativ.</p>}
+    {runtime?.mode === 'mock' && <p className="wf-footnote">In demo mode, automatic extraction uses the demo prompt.</p>}
   </section>;
 }
 
@@ -107,26 +119,26 @@ function ModelUsage({ model, lastAttempt, runtimeWarning, cooldown }) {
   if (!quota && !lastAttempt && !runtimeWarning && !warnings.length && !cooldown) return null;
   const facts = [];
   if (quota) {
-    facts.push(['Solicitări / minut', number(quota.requests_in_minute) + ' / ' + number(limits?.requests_per_minute)],
-      ['Solicitări / zi', number(quota.requests_in_day) + ' / ' + number(limits?.requests_per_day)],
-      ['Tokeni / minut', number(quota.tokens_in_minute) + ' / ' + number(limits?.tokens_per_minute)],
-      ['Solicitări active', number(quota.in_flight)]);
+    facts.push(['Requests per minute', number(quota.requests_in_minute) + ' / ' + number(limits?.requests_per_minute)],
+      ['Requests per day', number(quota.requests_in_day) + ' / ' + number(limits?.requests_per_day)],
+      ['Tokens per minute', number(quota.tokens_in_minute) + ' / ' + number(limits?.tokens_per_minute)],
+      ['Active requests', number(quota.in_flight)]);
   }
   if (lastAttempt) {
-    facts.push(['Ultima operație', lastAttempt.operation === 'extract' ? 'Extragere' : 'Generare'],
+    facts.push(['Last operation', lastAttempt.operation === 'extract' ? 'Extraction' : 'Generation'],
       ['Model', invocation?.returned_model_id || invocation?.requested_model_id || lastAttempt.model_id],
-      ['Durată', number(lastAttempt.duration_ms) + ' ms']);
+      ['Duration', number(lastAttempt.duration_ms) + ' ms']);
   }
   if (usage) {
-    facts.push(['Tokeni intrați / ieșiți', number(usage.input_tokens) + ' / ' + number(usage.output_tokens)], ['Total tokeni', number(usage.total_tokens)]);
-    if (Number.isFinite(usage.cost_usd)) facts.push(['Cost raportat', String(usage.cost_usd) + ' USD']);
+    facts.push(['Input / output tokens', number(usage.input_tokens) + ' / ' + number(usage.output_tokens)], ['Total tokens', number(usage.total_tokens)]);
+    if (Number.isFinite(usage.cost_usd)) facts.push(['Reported cost', String(usage.cost_usd) + ' USD']);
   }
   return <div className="wf-usage">
-    {cooldown > 0 && <p className="wf-alert"><Clock3 size={16} /> Modelul este în pauză încă {cooldown} s.</p>}
-    {runtimeWarning && <p className="wf-alert">Consumul modelului nu a putut fi actualizat.</p>}
+    {cooldown > 0 && <p className="wf-alert"><Clock3 size={16} /> This model is on cooldown for {cooldown} s.</p>}
+    {runtimeWarning && <p className="wf-alert">{runtimeWarning}</p>}
     {warnings.map((warning) => <p className="wf-alert" key={warning}>{quotaWarnings[warning] || warning}</p>)}
     {facts.length > 0 && <details className="wf-disclosure">
-      <summary><span>Activitatea modelului</span><ChevronDown size={16} /></summary>
+      <summary><span>Model activity</span><ChevronDown size={16} /></summary>
       <dl className="wf-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
     </details>}
   </div>;
@@ -138,9 +150,9 @@ function ExtractionNotes({ workspace }) {
   if (!missing.length && !unsupported.length) return null;
   return <div className="wf-alert wf-notes">
     <CircleAlert aria-hidden="true" size={18} />
-    <div>{missing.length > 0 && <><strong>Informații lipsă</strong><ul>{missing.map((item, index) =>
-      <li key={index}>{item.code === 'MOCK_FIXTURE_ONLY' ? 'Completează manual datele în editorul JSON sau folosește enunțul demo într-o sesiune nouă.' : item.message}</li>)}</ul></>}
-    {unsupported.length > 0 && <><strong>Cerințe nesuportate</strong><ul>{unsupported.map((text, index) => <li key={index}>{text}</li>)}</ul></>}</div>
+    <div>{missing.length > 0 && <><strong>Missing information</strong><ul>{missing.map((item, index) =>
+      <li key={index}>{item.code === 'MOCK_FIXTURE_ONLY' ? 'Enter the data in the JSON editor or start a new session with the demo prompt.' : item.message}</li>)}</ul></>}
+    {unsupported.length > 0 && <><strong>Unsupported requirements</strong><ul>{unsupported.map((text, index) => <li key={index}>{text}</li>)}</ul></>}</div>
   </div>;
 }
 
@@ -180,20 +192,20 @@ function ReviewGrid({ data, disabled, onChange }) {
       onChange={(event) => update(row, field, event.target.value === '' ? null : Number(event.target.value))} />;
   }
   const headers = {
-    requirements: ['Clasă', 'Disciplină', 'Profesor', 'Lecții / săpt.'], time_slots: ['Interval', 'Început', 'Sfârșit'],
-    classes: ['Clasă', 'Elevi'], teachers: ['Profesor', 'Discipline'], rooms: ['Sală', 'Locuri', 'Dotări'], subjects: ['Disciplină'],
+    requirements: ['Class', 'Subject', 'Teacher', 'Lessons per week'], time_slots: ['Time slot', 'Start', 'End'],
+    classes: ['Class', 'Students'], teachers: ['Teacher', 'Subjects'], rooms: ['Room', 'Seats', 'Features'], subjects: ['Subject'],
   };
   return <div className="wf-review">
     <div className="wf-review-bar">
-      <label htmlFor={id + '-group'} className="wf-sr">Grup de date</label>
+      <label htmlFor={id + '-group'} className="wf-sr">Data category</label>
       <select id={id + '-group'} value={group} onChange={(event) => { setGroup(event.target.value); setEditing(false); setPage(0); }}>
         {Object.entries(groups).map(([key, [title]]) => <option value={key} key={key}>{title} ({tables[key].length})</option>)}
       </select>
-      {times && days.length > 1 && <select aria-label="Ziua intervalelor" value={day} onChange={(event) => { setSelectedDay(event.target.value); setPage(0); }}>
+      {times && days.length > 1 && <select aria-label="Day of week" value={day} onChange={(event) => { setSelectedDay(event.target.value); setPage(0); }}>
         {days.map((value) => <option key={value} value={value}>{DAY_NAMES[value]}</option>)}
       </select>}
       {group !== 'constraints' && rows.length > 0 && <Button icon={editing ? Check : Pencil} disabled={disabled} aria-pressed={editing} onClick={() => setEditing(!editing)}>
-        {editing ? 'Încheie editarea' : times ? 'Editează orele' : 'Editează'}
+        {editing ? 'Done editing' : times ? 'Edit times' : 'Edit'}
       </Button>}
     </div>
     {group === 'constraints' ? <ConstraintEditor data={data} disabled={disabled}
@@ -205,11 +217,11 @@ function ReviewGrid({ data, disabled, onChange }) {
           const key = textOf(row[groups[group][1]]) || String(index);
           const title = textOf(row.name) || key;
           if (times) {
-            const rowLabel = (DAY_NAMES[row.day] || textOf(row.day)) + ' · ora ' + textOf(row.period);
+            const rowLabel = (DAY_NAMES[row.day] || textOf(row.day)) + ' · period ' + textOf(row.period);
             return <tr key={key}><th scope="row">{rowLabel}</th>{['start_time', 'end_time'].map((field) => <td key={field}>
-              {editing ? <input type="time" aria-label={(field === 'start_time' ? 'Început' : 'Sfârșit') + ' · ' + rowLabel}
+              {editing ? <input type="time" aria-label={(field === 'start_time' ? 'Start' : 'End') + ' · ' + rowLabel}
                 value={textOf(row[field])} onChange={(event) => update(row, field, event.target.value || null)} disabled={disabled} />
-                : textOf(row[field]) || <span className="wf-muted">Nespecificat</span>}
+                : textOf(row[field]) || <span className="wf-muted">Unspecified</span>}
             </td>)}</tr>;
           }
           if (group === 'requirements') {
@@ -218,25 +230,25 @@ function ReviewGrid({ data, disabled, onChange }) {
               const field = groups[name][1];
               return <td key={name}>{editing ? <select aria-label={headers[group][['classes', 'subjects', 'teachers'].indexOf(name)] + ' · ' + label}
                 value={textOf(row[field])} disabled={disabled} onChange={(event) => update(row, field, event.target.value)}>
-                {!byId[name].has(row[field]) && <option value={textOf(row[field])}>{textOf(row[field]) || 'Alege'}</option>}
+                {!byId[name].has(row[field]) && <option value={textOf(row[field])}>{textOf(row[field]) || 'Select'}</option>}
                 {tables[name].map((item) => <option key={textOf(item[field])} value={textOf(item[field])}>{textOf(item.name) || textOf(item[field])}</option>)}
               </select> : titleOf(name, row[field])}</td>;
-            })}<td>{editing ? countInput(row, 'sessions_per_week', 'Lecții pe săptămână · ' + label, 1) : number(row.sessions_per_week)}</td></tr>;
+            })}<td>{editing ? countInput(row, 'sessions_per_week', 'Lessons per week · ' + label, 1) : number(row.sessions_per_week)}</td></tr>;
           }
-          return <tr key={key}><th scope="row">{editing ? <input aria-label={'Denumire · ' + title} value={textOf(row.name)}
+          return <tr key={key}><th scope="row">{editing ? <input aria-label={'Name · ' + title} value={textOf(row.name)}
             onChange={(event) => update(row, 'name', event.target.value)} disabled={disabled} /> : title}</th>
-            {group === 'classes' && <td>{editing ? countInput(row, 'student_count', 'Număr de elevi · ' + title) : number(row.student_count)}</td>}
-            {group === 'rooms' && <><td>{editing ? countInput(row, 'capacity', 'Capacitate · ' + title) : number(row.capacity)}</td>
+            {group === 'classes' && <td>{editing ? countInput(row, 'student_count', 'Student count · ' + title) : number(row.student_count)}</td>}
+            {group === 'rooms' && <><td>{editing ? countInput(row, 'capacity', 'Capacity · ' + title) : number(row.capacity)}</td>
               <td>{Array.isArray(row.features) && row.features.map(textOf).join(', ') || '—'}</td></>}
             {group === 'teachers' && <td>{Array.isArray(row.subject_ids) && row.subject_ids.map((item) => titleOf('subjects', item)).join(', ') || '—'}</td>}
           </tr>;
         })}</tbody>
       </table>
-    </div> : <p className="wf-empty">Nicio înregistrare în această categorie. Poți adăuga date în editorul JSON.</p>}
-    {group !== 'constraints' && pages > 1 && <div className="wf-pagination" role="group" aria-label="Paginarea înregistrărilor">
-      <span aria-live="polite">{first + 1}–{first + visibleRows.length} din {rows.length}</span>
-      <Button disabled={!pageIndex} onClick={() => setPage(pageIndex - 1)}>Înapoi</Button>
-      <Button disabled={pageIndex >= pages - 1} onClick={() => setPage(pageIndex + 1)}>Înainte</Button>
+    </div> : <p className="wf-empty">No entries in this category. Add data in the JSON editor.</p>}
+    {group !== 'constraints' && pages > 1 && <div className="wf-pagination" role="group" aria-label="Table pagination">
+      <span aria-live="polite">{first + 1}–{first + visibleRows.length} of {rows.length}</span>
+      <Button disabled={!pageIndex} onClick={() => setPage(pageIndex - 1)}>Previous</Button>
+      <Button disabled={pageIndex >= pages - 1} onClick={() => setPage(pageIndex + 1)}>Next</Button>
     </div>}
   </div>;
 }
@@ -250,25 +262,25 @@ function DraftReview({ workspace, draftText, dirty, busy, onDraftChange, onSave 
     } catch { return null; }
   }, [draftText]);
   return <section className="wf-card">
-    <div className="wf-section-title"><div className="wf-title"><BookOpen size={20} aria-hidden="true" /><h2>Date extrase</h2></div>
-      {dirty && <span className="wf-dirty">Modificări nesalvate</span>}</div>
+    <div className="wf-section-title"><div className="wf-title"><BookOpen size={20} aria-hidden="true" /><h2>Extracted data</h2></div>
+      {dirty && <span className="wf-dirty">Unsaved changes</span>}</div>
     <ExtractionNotes workspace={workspace} />
     {data && <ReviewGrid data={data} disabled={busy} onChange={onDraftChange} />}
-    {!data && <p role="alert" className="wf-alert">Corectează structura în editorul JSON pentru a afișa datele.</p>}
+    {!data && <p role="alert" className="wf-alert">Fix the JSON structure to preview this draft.</p>}
     <details className="wf-disclosure wf-json">
-      <summary><span><Code2 size={16} aria-hidden="true" /> Editor JSON</span><ChevronDown size={16} /></summary>
-      <label className="wf-sr" htmlFor={id}>Datele orarului în format JSON</label>
+      <summary><span><Code2 size={16} aria-hidden="true" /> JSON editor</span><ChevronDown size={16} /></summary>
+      <label className="wf-sr" htmlFor={id}>Timetable data in JSON</label>
       <textarea id={id} className="wf-code" spellCheck={false} rows={10} value={draftText} onChange={(event) => onDraftChange(event.target.value)} disabled={busy} />
     </details>
     {(dirty || (workspace.failure && !workspace.snapshot)) && <div className="wf-actions">
-      <Button primary icon={Save} onClick={onSave} disabled={busy || !data}>Salvează modificările</Button>
+      <Button primary icon={Save} onClick={onSave} disabled={busy || !data}>Save changes</Button>
     </div>}
   </section>;
 }
 
 export default function WorkflowPanel({
   runtime, catalog, session, workspace, selectedModel, onSelectModel, prompt, onPromptChange,
-  draftText, onDraftChange, dirty, busy, retry, quotaRemaining, lastAttempt, runtimeWarning,
+  draftText, onDraftChange, dirty, busy, extractingModels, retry, quotaRemaining, lastAttempt, runtimeWarning,
   onCreate, onExtract, onSave, onConfirm, onSolve, onVerify, onRefresh, onReload, onShowCalendar,
 }) {
   const id = useId();
@@ -279,38 +291,40 @@ export default function WorkflowPanel({
   const hasDraft = Boolean(workspace?.draft);
   const pendingModels = catalog.filter((item) => !session?.models?.[item.model_id]?.draft);
   const selectedNeedsExtraction = !hasDraft || (workspace.status === 'FAILED' && !workspace.snapshot && lastAttempt?.operation === 'extract');
-  return <div className="wf" aria-busy={busy}>
+  const extractingSelected = extractingModels?.includes(selectedModel);
+  return <div className="wf">
     <Progress workspace={workspace} session={session} />
     {!session ? <PromptEditor {...{ prompt, runtime, catalog, busy, onPromptChange, onCreate, onReload }} /> : <>
       <section className="wf-card">
-        <div className="wf-section-title"><div className="wf-title"><Layers3 size={20} aria-hidden="true" /><h2>Spațiul modelului</h2></div>
-          <Button icon={RefreshCw} disabled={busy} onClick={onRefresh}>Actualizează</Button>
+        <div className="wf-section-title"><div className="wf-title"><Layers3 size={20} aria-hidden="true" /><h2>Model workspace</h2></div>
+          <Button icon={RefreshCw} disabled={busy} onClick={onRefresh}>Refresh</Button>
         </div>
-        <label htmlFor={id + '-model'} className="wf-label">Model selectat</label>
+        <label htmlFor={id + '-model'} className="wf-label">Selected model</label>
         <div className="wf-model">
           <select id={id + '-model'} value={selectedModel} disabled={busy || !catalog.length} onChange={(event) => onSelectModel(event.target.value)}>
             {catalog.map((item) => <option key={item.model_id} value={item.model_id}>{item.label || item.model_id}</option>)}
           </select>
-          <span className={'wf-state' + (failure ? ' wf-state-failed' : '')}>{statuses[workspace?.status] || statuses.PENDING}</span>
+          {!extractingSelected && <span className={'wf-state' + (failure ? ' wf-state-failed' : '')}>{statuses[workspace?.status] || statuses.PENDING}</span>}
         </div>
-        {failure && <div role="alert" className="wf-alert wf-notes"><CircleAlert size={18} aria-hidden="true" /><div>
+        {failure && !extractingSelected && <div role="alert" className="wf-alert wf-notes"><CircleAlert size={18} aria-hidden="true" /><div>
           <strong>{failureMessages[failure.code] || failure.message}</strong>
-          <small>{failure.code}{retry?.reusesResult && ' · Poți relua rezultatul deja generat.'}</small>
+          <small>{failure.code}{retry?.reusesResult && ' · The generated result is ready to resume.'}</small>
         </div></div>}
-        <div className="wf-actions">
-          {selectedNeedsExtraction && <Button primary icon={ScanText} disabled={busy || !selectedModel || quotaRemaining > 0 || dirty} onClick={() => onExtract([selectedModel])}>Extrage cerințele</Button>}
-          {pendingModels.length > 0 && catalog.length > 1 && <Button icon={Layers3} disabled={busy} onClick={() => onExtract(pendingModels.map((item) => item.model_id))}>Extrage pentru toate</Button>}
-          {hasDraft && !workspace.snapshot && <Button primary icon={CheckCheck} disabled={busy || dirty} onClick={onConfirm}>Confirmă cerințele</Button>}
+        <div className="wf-actions" aria-busy={busy}>
+          {selectedNeedsExtraction && <Button primary icon={ScanText} disabled={busy || !selectedModel || quotaRemaining > 0 || dirty} onClick={() => onExtract([selectedModel])}>Extract requirements</Button>}
+          {pendingModels.length > 0 && catalog.length > 1 && <Button icon={Layers3} disabled={busy} onClick={() => onExtract(pendingModels.map((item) => item.model_id))}>Extract for all models</Button>}
+          {hasDraft && !workspace.snapshot && <Button primary icon={CheckCheck} disabled={busy || dirty} onClick={onConfirm}>Confirm requirements</Button>}
           {failedSolve ? <Button primary icon={RefreshCw} disabled={busy || (!retry?.reusesResult && dirty) || !retry?.eligible} onClick={onSolve}>
-            {retry?.reusesResult ? 'Reia rezultatul' : 'Reîncearcă generarea'}{retry?.remainingSeconds > 0 && ' (' + retry.remainingSeconds + ' s)'}
-          </Button> : workspace?.snapshot && !solved && <Button primary icon={Sparkles} disabled={busy || dirty || quotaRemaining > 0 || workspace.status !== 'CONFIRMED'} onClick={onSolve}>Generează orarul</Button>}
-          {solved && !workspace.verification && <Button primary icon={ShieldCheck} disabled={busy || retry?.reusesResult} onClick={onVerify}>Verifică orarul</Button>}
-          {solved && <Button primary={Boolean(workspace.verification)} icon={CalendarDays} disabled={busy} onClick={onShowCalendar}>Vezi orarul</Button>}
+            {retry?.reusesResult ? 'Resume result' : 'Retry generation'}{retry?.remainingSeconds > 0 && ' (' + retry.remainingSeconds + ' s)'}
+          </Button> : workspace?.snapshot && !solved && <Button primary icon={Sparkles} disabled={busy || dirty || quotaRemaining > 0 || workspace.status !== 'CONFIRMED'} onClick={onSolve}>Generate timetable</Button>}
+          {solved && !workspace.verification && <Button primary icon={ShieldCheck} disabled={busy || retry?.reusesResult} onClick={onVerify}>Verify timetable</Button>}
+          {solved && <Button primary={Boolean(workspace.verification)} icon={CalendarDays} disabled={busy} onClick={onShowCalendar}>View timetable</Button>}
         </div>
+        <ExtractionStatus modelIds={extractingModels} catalog={catalog} />
         <ModelUsage model={model} lastAttempt={lastAttempt} runtimeWarning={runtimeWarning} cooldown={quotaRemaining} />
       </section>
       {hasDraft && <DraftReview key={session.session_id + '/' + selectedModel} {...{ workspace, draftText, dirty, busy, onDraftChange, onSave }} />}
-      <details className="wf-card wf-disclosure wf-source"><summary><span><FileText size={17} aria-hidden="true" /> Enunțul inițial</span><ChevronDown size={16} /></summary>
+      <details className="wf-card wf-disclosure wf-source"><summary><span><FileText size={17} aria-hidden="true" /> Original prompt</span><ChevronDown size={16} /></summary>
         <p>{session.problem?.prompt}</p>
       </details>
     </>}

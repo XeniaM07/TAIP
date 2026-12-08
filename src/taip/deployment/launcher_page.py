@@ -9,7 +9,7 @@ _SCRIPT = """(async () => {
   history.replaceState(null, "", location.pathname);
   const fail = () => {
     document.getElementById("status").textContent =
-      "Automatic sign-in failed. Start TAIP from its launcher again.";
+      "Automatic sign-in failed. Reopen TrustTable from its launcher.";
   };
   const parameters = new URLSearchParams(fragment);
   const code = parameters.get("code");
@@ -46,8 +46,8 @@ def _source_hash(source: str) -> str:
 _BODY = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    '<title>Opening TAIP</title><link rel="icon" href="data:,">'
-    '<style>' + _STYLE + '</style></head><body><main><h1>TAIP</h1>'
+    '<title>Opening TrustTable</title><link rel="icon" href="data:,">'
+    '<style>' + _STYLE + '</style></head><body><main><h1>TrustTable</h1>'
     '<p id="status" role="status">Opening your application...</p></main>'
     '<script>' + _SCRIPT + '</script></body></html>'
 ).encode("utf-8")

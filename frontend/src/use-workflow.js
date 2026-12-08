@@ -4,6 +4,15 @@ import { editorKey, modelCatalog, reconcileEditors, reconcileFailureTimes, runEx
 
 export const request = createApiClient({ baseUrl: import.meta.env.VITE_API_URL || '/api' });
 const segment = encodeURIComponent;
+const completedMessages = {
+  create: 'Session created.',
+  extract: 'Requirements extracted.',
+  save: 'Changes saved.',
+  confirm: 'Requirements confirmed.',
+  solve: 'Timetable ready.',
+  verify: 'Verification complete.',
+  refresh: 'Session refreshed.',
+};
 
 export function useWorkflow() {
   const [runtime, setRuntime] = useState(null);
@@ -17,7 +26,8 @@ export function useWorkflow() {
   const [failureTimes, setFailureTimes] = useState({});
   const [selectedModel, setSelectedModel] = useState('');
   const [editors, setEditors] = useState({});
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(null);
+  const busy = pending !== null;
   const busyRef = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,7 +75,7 @@ export function useWorkflow() {
 
   async function refreshRuntime() {
     try { acceptRuntime(await request('/runtime')); }
-    catch { setRuntimeWarning('Datele despre consum nu au putut fi actualizate.'); }
+    catch { setRuntimeWarning('Model usage could not be refreshed.'); }
   }
 
   function acceptSession(result, resetModels = []) {
@@ -79,9 +89,10 @@ export function useWorkflow() {
     setSelectedModel((current) => result.models[current] ? current : Object.keys(result.models)[0] || '');
   }
 
-  async function action(label, callback, affectedModels = [], resetModels = []) {
+  async function action(operation, callback, affectedModels = [], resetModels = []) {
     return runExclusive(busyRef, async () => {
-      setBusy(true); setError(''); setNotice('');
+      setPending({ operation, modelIds: affectedModels });
+      setError(''); setNotice('');
       try {
         const currentSessionId = activeSessionId.current;
         const outcome = await runSessionOperation(callback, {
@@ -93,33 +104,33 @@ export function useWorkflow() {
           acceptSession(outcome.session, outcome.error ? [] : resetModels);
           if (!outcome.error) {
             const failed = affectedModels.filter((id) => outcome.session.models[id]?.status === 'FAILED');
-            setNotice(failed.length ? 'Unele modele au întâmpinat erori. Detaliile sunt în secțiunea Cerințe.' : label);
+            setNotice(failed.length ? 'Some models reported errors. See Requirements for details.' : completedMessages[operation]);
           }
           await refreshRuntime();
         }
         if (outcome.error) {
           const err = outcome.error;
-          const recoveryHint = outcome.session ? ' Starea sesiunii a fost actualizată.'
-            : outcome.reconciliationError?.status === 409 || err.status === 409 ? ' Operația poate fi încă în curs. Actualizează sesiunea după finalizare.'
-              : affectedModels.length > 0 ? ' Actualizează sesiunea înainte de a reîncerca.' : '';
-          setError(`${err.message}${err.retryAfterSeconds != null ? ` Reîncearcă peste ${err.retryAfterSeconds} s.` : ''}${recoveryHint}`);
+          const recoveryHint = outcome.session ? ' The session has been refreshed.'
+            : outcome.reconciliationError?.status === 409 || err.status === 409 ? ' The operation may still be running. Refresh the session after it finishes.'
+              : affectedModels.length > 0 ? ' Refresh the session before retrying.' : '';
+          setError(`${err.message}${err.retryAfterSeconds != null ? ` Try again in ${err.retryAfterSeconds} s.` : ''}${recoveryHint}`);
         }
         return Boolean(outcome.session && !outcome.error);
       } catch (err) {
-        setError(`${err.message}${err.retryAfterSeconds != null ? ` Reîncearcă peste ${err.retryAfterSeconds} s.` : ''}`);
-      } finally { setBusy(false); }
+        setError(`${err.message}${err.retryAfterSeconds != null ? ` Try again in ${err.retryAfterSeconds} s.` : ''}`);
+      } finally { setPending(null); }
     });
   }
 
   async function reloadCatalog() {
     return runExclusive(busyRef, async () => {
-      setBusy(true); setError(''); setRuntimeFailed(false);
+      setPending({ operation: 'reload' }); setError(''); setRuntimeFailed(false);
       try {
         const result = await request('/runtime');
         acceptRuntime(result);
         if (!promptEdited.current) setPrompt(runtimePrompt(result));
       } catch (err) { setRuntimeFailed(true); setError(err.message); }
-      finally { setBusy(false); }
+      finally { setPending(null); }
     });
   }
 
@@ -133,7 +144,7 @@ export function useWorkflow() {
 
   function saveDraft() {
     let data;
-    try { data = JSON.parse(draftText); } catch { throw new Error('Datele JSON nu sunt valide.'); }
+    try { data = JSON.parse(draftText); } catch { throw new Error('The draft contains invalid JSON.'); }
     return request(`/sessions/${segment(session.session_id)}/drafts/${segment(selectedModel)}?session_view=true`, { method: 'PATCH', body: JSON.stringify({ data }) });
   }
 
@@ -159,16 +170,17 @@ export function useWorkflow() {
 
   return {
     runtime, runtimeFailed, session, catalog, workspace, selectedModel, prompt, draftText, dirty, busy,
+    extractingModels: pending?.operation === 'extract' ? pending.modelIds : null,
     retry, quotaRemaining, lastAttempt, runtimeWarning, error, notice, prepareNew,
     clearMessage: () => { setNotice(''); setError(''); },
     onSelectModel: setSelectedModel, onPromptChange: changePrompt, onDraftChange: changeDraft,
     onReload: reloadCatalog,
-    onCreate: () => action('Sesiunea a fost creată.', createSession),
-    onExtract: ids => action('Cerințele au fost extrase.', () => extract(ids), ids, ids),
-    onSave: () => action('Modificările au fost salvate.', saveDraft, [selectedModel], [selectedModel]),
-    onConfirm: () => action('Cerințele au fost confirmate.', () => modelAction('confirm'), [selectedModel]),
-    onSolve: () => action('Orarul este pregătit.', () => modelAction('solve'), [selectedModel]),
-    onVerify: () => action('Verificarea s-a încheiat.', () => modelAction('verify'), [selectedModel]),
-    onRefresh: () => action('Sesiunea a fost actualizată.', () => request('/sessions/' + segment(session.session_id))),
+    onCreate: () => action('create', createSession),
+    onExtract: ids => action('extract', () => extract(ids), ids, ids),
+    onSave: () => action('save', saveDraft, [selectedModel], [selectedModel]),
+    onConfirm: () => action('confirm', () => modelAction('confirm'), [selectedModel]),
+    onSolve: () => action('solve', () => modelAction('solve'), [selectedModel]),
+    onVerify: () => action('verify', () => modelAction('verify'), [selectedModel]),
+    onRefresh: () => action('refresh', () => request('/sessions/' + segment(session.session_id))),
   };
 }

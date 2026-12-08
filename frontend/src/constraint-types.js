@@ -1,18 +1,18 @@
 export const RULE_TYPES = {
-  teacher_unavailable: { title: 'Indisponibilitate profesor', target: 'teachers', field: 'slots' },
-  room_unavailable: { title: 'Indisponibilitate sală', target: 'rooms', field: 'slots' },
-  class_unavailable: { title: 'Indisponibilitate clasă', target: 'classes', field: 'slots' },
-  room_feature_required: { title: 'Dotare necesară în sală', target: 'requirements', field: 'feature' },
-  max_class_periods_per_day: { title: 'Limită zilnică de ore', target: 'classes', field: 'maximum' },
-  teacher_preferred_slots: { title: 'Ore preferate de profesor', target: 'teachers', field: 'slots', soft: true },
-  minimize_teacher_gaps: { title: 'Ferestre între orele profesorului', target: 'teachers', all: true, soft: true },
-  minimize_class_gaps: { title: 'Ferestre între orele clasei', target: 'classes', all: true, soft: true },
-  balance_class_daily_load: { title: 'Încărcare zilnică echilibrată', target: 'classes', all: true, soft: true },
+  teacher_unavailable: { title: 'Teacher unavailable', target: 'teachers', field: 'slots' },
+  room_unavailable: { title: 'Room unavailable', target: 'rooms', field: 'slots' },
+  class_unavailable: { title: 'Class unavailable', target: 'classes', field: 'slots' },
+  room_feature_required: { title: 'Required room feature', target: 'requirements', field: 'feature' },
+  max_class_periods_per_day: { title: 'Daily class limit', target: 'classes', field: 'maximum' },
+  teacher_preferred_slots: { title: 'Preferred teaching times', target: 'teachers', field: 'slots', soft: true },
+  minimize_teacher_gaps: { title: 'Minimize teacher gaps', target: 'teachers', all: true, soft: true },
+  minimize_class_gaps: { title: 'Minimize class gaps', target: 'classes', all: true, soft: true },
+  balance_class_daily_load: { title: 'Balance daily class workload', target: 'classes', all: true, soft: true },
 };
 
 export const TARGETS = {
-  teachers: { key: 'teacher_id', label: 'Profesor', all: 'Toți profesorii' },
-  classes: { key: 'class_id', label: 'Clasă', all: 'Toate clasele' },
-  rooms: { key: 'room_id', label: 'Sală' },
-  requirements: { key: 'requirement_id', label: 'Lecție' },
+  teachers: { key: 'teacher_id', label: 'Teacher', all: 'All teachers' },
+  classes: { key: 'class_id', label: 'Class', all: 'All classes' },
+  rooms: { key: 'room_id', label: 'Room' },
+  requirements: { key: 'requirement_id', label: 'Lesson' },
 };

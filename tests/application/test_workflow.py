@@ -45,8 +45,9 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         clocks = [("08:00", "08:50"), ("09:00", "09:50"), ("10:10", "11:00"), ("11:10", "12:00")]
         self.assertEqual(len(draft_a["data"]["time_slots"]), len(clocks))
         for period, (slot, (start, end)) in enumerate(zip(draft_a["data"]["time_slots"], clocks), start=1):
-            self.assertIn(f"luni-{period} ({start}–{end})", demo_prompt)
-            self.assertEqual((slot["slot_id"], slot["start_time"], slot["end_time"]), (f"luni-{period}", start, end))
+            self.assertIn(f"{period} ({start}–{end})", demo_prompt)
+            self.assertEqual((slot["slot_id"], slot["start_time"], slot["end_time"]), (f"monday-{period}", start, end))
+        self.assertEqual(draft_a["data"]["subjects"][0]["name"], "Mathematics")
         extracted_raw = (await self.client.get(
             f"/api/sessions/{session_id}/models/{MOCK_MODEL_IDS[0]}/proposal/raw"
         )).json()
