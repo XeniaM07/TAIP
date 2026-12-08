@@ -45,19 +45,19 @@ export function createApiClient({ baseUrl = '/api', fetchImpl = globalThis.fetch
       const body = await response.json().catch(() => null);
       if (!response.ok) {
         const detail = body?.detail;
-        throw new ApiError(detailMessage(detail) || detailMessage(body?.message) || `Request failed (${response.status}).`, {
+        throw new ApiError(detailMessage(detail) || detailMessage(body?.message) || `Solicitarea a eșuat (${response.status}).`, {
           code: (typeof detail?.code === 'string' && detail.code) || (typeof body?.code === 'string' && body.code) || 'request_failed',
           status: response.status,
           retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')) ?? (Number.isFinite(detail?.retry_after_seconds) ? Math.max(0, detail.retry_after_seconds) : null),
         });
       }
-      if (body === null) throw new ApiError('The server returned an unreadable response.', { code: 'invalid_response', status: response.status });
+      if (body === null) throw new ApiError('Răspunsul serverului nu a putut fi citit.', { code: 'invalid_response', status: response.status });
       return body;
     } catch (error) {
-      if (timedOut) throw new ApiError('Request timed out. Check the session before trying again.', { code: 'request_timeout' });
+      if (timedOut) throw new ApiError('Serverul nu a răspuns la timp. Verifică sesiunea înainte de a reîncerca.', { code: 'request_timeout' });
       if (controller.signal.aborted) throw controller.signal.reason || error;
       if (error instanceof ApiError) throw error;
-      throw new ApiError('Could not reach the server. Check the connection and try again.', { code: 'connection_error' });
+      throw new ApiError('Serverul nu poate fi contactat. Verifică legătura și reîncearcă.', { code: 'connection_error' });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', cancel);

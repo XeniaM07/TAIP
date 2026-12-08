@@ -35,7 +35,7 @@ test('validation errors are readable and non-JSON failures use a status message'
   const validation = createApiClient({ fetchImpl: async () => new Response(JSON.stringify({ detail: [{ msg: 'Prompt is required.' }] }), { status: 422 }) });
   await assert.rejects(validation('/sessions'), /Prompt is required/);
   const invalid = createApiClient({ fetchImpl: async () => new Response('<html>bad gateway</html>', { status: 502 }) });
-  await assert.rejects(invalid('/runtime'), /Request failed \(502\)/);
+  await assert.rejects(invalid('/runtime'), /Solicitarea a eșuat \(502\)/);
 });
 
 test('deadline aborts a hanging request and explains that the session may have changed', async () => {
@@ -46,7 +46,7 @@ test('deadline aborts a hanging request and explains that the session may have c
   } });
   await assert.rejects(request('/sessions/s/extract', { method: 'POST' }), (error) => {
     assert.equal(error.code, 'request_timeout');
-    assert.match(error.message, /Check the session/);
+    assert.match(error.message, /Verifică sesiunea/);
     return true;
   });
   assert.equal(calls, 1);

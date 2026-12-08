@@ -22,7 +22,7 @@ src/taip/
   benchmark/                  Independent evaluation (Template Method, Observer)
   orchestration/              Execution workflow (Facade, State)
   application/                FastAPI workflow and expiring in-memory sessions
-frontend/                     Minimal React client
+frontend/                     React timetable studio
 docs/                         Module boundaries and collaboration rules
 tests/                        Structural contract tests
 ```
@@ -61,7 +61,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. API docs are at `http://127.0.0.1:8000/docs`. The workflow is create session → extract draft → edit/save → confirm → solve → verify; the comparison panel summarizes all three independent model workspaces. The JSON editor lets you change timetable entities and constraints. The mock extractor intentionally returns a small sample timetable for any prompt; it does not interpret natural language. Replace `MockProviderFactory` with implementations of `AIProviderPort` to connect real extractors and solvers without changing the HTTP contract. The verifier is injected through `VerificationPort`.
+Open `http://localhost:5173` for the studio and `http://127.0.0.1:8000/docs` for the API. The studio opens on a labeled example week. Filter by class, switch between the calendar and list, or select a lesson to inspect its teacher, room and verification findings. The calendar uses the times supplied for each day. For periods with no times, you can enter a bell schedule for this browser.
+
+Choose **Sesiune nouă** to create a session. In mock mode, use the prefilled prompt to extract the demonstration timetable with explicit clock times. A custom prompt starts with an empty draft for manual data entry. Under **Date extrase**, select **Intervale** to change the bell times for a day or **Reguli** to add and edit constraints. Save the draft, confirm it, generate a timetable and run verification. **Reguli și verificare** shows the rules and affected lessons. **Comparație** summarizes the independent model workspaces.
 
 ### Run with Docker
 

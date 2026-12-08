@@ -55,13 +55,22 @@ from taip.orchestration.timetable_execution import InlineAIExecution
 logger = logging.getLogger(__name__)
 
 MOCK_MODEL_IDS = ("gemini-mock", "groq-llama-mock", "openrouter-qwen-mock")
-MOCK_DEMO_PROMPT = (
+_MOCK_LEGACY_DEMO_PROMPT = (
     "Demonstrație TAIP cu date explicite: clasa Clasa 1 are 24 de elevi și clasa Clasa 2 are 22 de elevi. "
     "Disciplina este Matematică. Profesorul Profesor 1 predă la Clasa 1, iar Profesorul 2 predă la Clasa 2; "
     "ambii pot preda Matematică. Sălile Sala 1 și Sala 2 au fiecare capacitatea 30. "
     "Ziua este luni, cu intervalele luni-1, luni-2, luni-3 și luni-4. "
     "Cerințele sunt o oră de Matematică pe săptămână pentru fiecare clasă, cu profesorul indicat."
 )
+_MOCK_MONDAY_SLOTS = (
+    TimeSlot("luni-1", Weekday.MONDAY, 1, "08:00", "08:50"),
+    TimeSlot("luni-2", Weekday.MONDAY, 2, "09:00", "09:50"),
+    TimeSlot("luni-3", Weekday.MONDAY, 3, "10:10", "11:00"),
+    TimeSlot("luni-4", Weekday.MONDAY, 4, "11:10", "12:00"),
+)
+MOCK_DEMO_PROMPT = _MOCK_LEGACY_DEMO_PROMPT + " Programul de luni este " + ", ".join(
+    f"{slot.slot_id} ({slot.start_time}–{slot.end_time})" for slot in _MOCK_MONDAY_SLOTS
+) + "."
 
 
 class WorkflowStatus(str, Enum):
@@ -242,7 +251,12 @@ class MockTimetableProvider:
         self.model_id = model_id
 
     def extract(self, problem: OriginalProblem) -> ExtractionProposal:
-        if problem.prompt.strip() != MOCK_DEMO_PROMPT:
+        prompt = problem.prompt.strip()
+        if prompt == MOCK_DEMO_PROMPT:
+            time_slots = _MOCK_MONDAY_SLOTS
+        elif prompt == _MOCK_LEGACY_DEMO_PROMPT:
+            time_slots = tuple(TimeSlot(slot.slot_id, slot.day, slot.period) for slot in _MOCK_MONDAY_SLOTS)
+        else:
             return ExtractionProposal(
                 str(uuid4()), problem.problem_id, self.model_id, TimetableData(),
                 missing_information=(MissingInformation(
@@ -256,7 +270,7 @@ class MockTimetableProvider:
             teachers=(Teacher("teacher-1", "Profesor 1", ("subject-1",)), Teacher("teacher-2", "Profesor 2", ("subject-1",))),
             subjects=(Subject("subject-1", "Matematică"),),
             rooms=(Room("room-1", "Sala 1", 30), Room("room-2", "Sala 2", 30)),
-            time_slots=tuple(TimeSlot(f"luni-{period}", Weekday.MONDAY, period) for period in range(1, 5)),
+            time_slots=time_slots,
             requirements=(
                 TeachingRequirement("req-1", "class-1", "subject-1", "teacher-1", 1),
                 TeachingRequirement("req-2", "class-2", "subject-1", "teacher-2", 1),

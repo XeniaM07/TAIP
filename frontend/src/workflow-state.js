@@ -3,9 +3,14 @@ export function runtimePrompt(runtime) {
 }
 
 export function modelCatalog(runtime, session) {
-  const models = new Map((runtime?.models || []).map((model) => [model.model_id, { ...model, label: model.label || model.model_id }]));
+  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openrouter-qwen-mock': 'OpenRouter' };
+  function displayName(id, label) {
+    if (label && label !== id) return label;
+    return runtime?.mode === 'mock' && Object.hasOwn(mockLabels, id) ? mockLabels[id] : id;
+  }
+  const models = new Map((runtime?.models || []).map((model) => [model.model_id, { ...model, label: displayName(model.model_id, model.label) }]));
   for (const modelId of Object.keys(session?.models || {})) {
-    if (!models.has(modelId)) models.set(modelId, { model_id: modelId, label: modelId });
+    if (!models.has(modelId)) models.set(modelId, { model_id: modelId, label: displayName(modelId) });
   }
   return [...models.values()];
 }
@@ -66,7 +71,7 @@ export async function runSessionOperation(callback, { request, sessionId = null,
   const outcome = { session: null, error: null, reconciliationError: null, stale: false };
   function validateSession(result) {
     if (!result?.session_id || !result.models || (sessionId && result.session_id !== sessionId)) {
-      throw Object.assign(new Error('The server returned an incomplete session. Refresh the session before continuing.'), { code: 'invalid_response' });
+      throw Object.assign(new Error('Serverul a returnat o sesiune incompletă. Actualizează sesiunea pentru a continua.'), { code: 'invalid_response' });
     }
     return result;
   }
