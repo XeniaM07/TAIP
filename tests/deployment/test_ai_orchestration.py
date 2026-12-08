@@ -1,6 +1,7 @@
 """Real adapters through Redis admission, protected gateway and workflow HTTP."""
 
 from collections import Counter
+import json
 from types import SimpleNamespace
 from threading import Lock
 import unittest
@@ -43,7 +44,20 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
                 count = counts[workspace]
             if limited == workspace and count == 2:
                 return httpx.Response(429, headers={"Retry-After": "2"})
-            return httpx.Response(200, json=completion(kind, EXTRACTION_RESPONSE if count == 1 else SOLUTION_RESPONSE))
+            if count == 1:
+                output = EXTRACTION_RESPONSE
+            elif workspace == "llama":
+                body = json.loads(request.content)
+                offered = json.loads(body["messages"][-1]["content"])["legal_patterns"]
+                self.assertEqual(offered, {"S1": ["L1"], "S2": ["L1"]})
+                schema = body["response_format"]["json_schema"]
+                self.assertEqual(set(schema["required"]), set(offered))
+                for slot, options in offered.items():
+                    self.assertEqual(schema["properties"][slot], {"type": "string", "enum": options})
+                output = '{"S1":"L1","S2":"L1"}'
+            else:
+                output = SOLUTION_RESPONSE
+            return httpx.Response(200, json=completion(kind, output))
         redis = fakeredis.FakeRedis()
         self.addCleanup(redis.close)
         transport = HTTPJSONTransport(transport=httpx.MockTransport(provider_wire))

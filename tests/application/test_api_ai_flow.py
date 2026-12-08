@@ -47,7 +47,18 @@ class ProviderWire:
             raise httpx.ReadTimeout("private-transport-details", request=request)
         if failure == "rate_limit":
             return httpx.Response(429, headers={"Retry-After": "12"}, json={"error": "private-upstream-response"})
-        payload = {"data": EXTRACTION["data"], "missing_information": [], "unsupported_requirements": []} if operation == "extract" else {"assignments": SOLUTION["assignments"]}
+        if operation == "extract":
+            payload = {"data": EXTRACTION["data"], "missing_information": [], "unsupported_requirements": []}
+        elif kind == "llama":
+            payload = {"S1": "L3/L2", "S2": "L1/L4", "S3": "-/-", "S4": "-/L2", "S5": "-/L3", "S6": "-/-"}
+            offered = json.loads(user)["legal_patterns"]
+            schema = body["response_format"]["json_schema"]
+            assert set(schema["required"]) == set(offered) == set(payload)
+            for slot, selected in payload.items():
+                assert schema["properties"][slot] == {"type": "string", "enum": offered[slot]}
+                assert selected in offered[slot]
+        else:
+            payload = {"assignments": SOLUTION["assignments"]}
         if failure == "invalid_schema":
             payload = {"assignments": [{"response-private-marker": "never-public"}]}
         text = json.dumps(payload)
