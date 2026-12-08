@@ -84,6 +84,7 @@ The canonical endpoint contracts are available in OpenAPI at `/docs`: `POST /api
 - [Architecture and module ownership](docs/ARCHITECTURE.md)
 - [Contribution rules](CONTRIBUTING.md)
 - [Constraint evidence and timetable benchmark pilot](docs/TIMETABLE_PILOT.md)
+- [Cloud Run deployment for the Live demo](docs/CLOUD_RUN.md)
 
 
 ## Future work
