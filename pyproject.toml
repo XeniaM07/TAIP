@@ -14,7 +14,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["fakeredis[lua]>=2.40,<3"]
+test = [
+    "fakeredis[lua]>=2.40,<3",
+    "pytest>=8,<10",
+    "pytest-cov>=5,<8",
+]
+load = ["locust>=2.31,<3"]
 deployment = ["redis>=8.1,<9"]
 
 [tool.setuptools.packages.find]
