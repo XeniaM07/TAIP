@@ -57,7 +57,7 @@
 .tt-week th, .tt-week td { text-align: left; vertical-align: top; white-space: normal; border: 0; border-right: 1px solid var(--tt-border); }
 .tt-week tr > :last-child { border-right: 0; }
 .tt-week thead th {
-  background: #f8faf7; vertical-align: middle; text-align: center; color: #415a4f; padding: 11px 6px;
+  background: color-mix(in srgb, var(--sage) 55%, white); vertical-align: middle; text-align: center; color: #415a4f; padding: 11px 6px;
   font-size: 13px; font-weight: 660; line-height: 1.25; text-transform: none; letter-spacing: -.012em;
 }
 .tt-week .tt-axis-head { width: clamp(65px, 6vw, 85px); font-size: 12px; color: var(--tt-muted); }
