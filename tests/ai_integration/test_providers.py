@@ -8,7 +8,7 @@ import unittest
 from taip.ai_integration.config import ProviderConfig, ProviderKind
 from taip.ai_integration.errors import AIConfigurationError, AIResponseError
 from taip.common.timetable_contracts import (
-    OriginalProblem, TimetableData, TimetableProblemSnapshot,
+    OriginalProblem, TeachingRequirement, TimetableData, TimetableProblemSnapshot,
 )
 from taip.common.timetable_protocols import AIProviderPort
 
@@ -209,6 +209,27 @@ class TimetableProviderTests(unittest.TestCase):
                     self.assertEqual(body["response_format"]["type"], "json_schema")
                     self.assertIs(body["response_format"]["json_schema"]["strict"], True)
                     self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
+
+    def test_cloudflare_native_solve_requires_the_confirmed_lesson_count(self):
+        from taip.ai_integration.response_schema import solution_json_schema
+
+        kind = ProviderKind.CLOUDFLARE
+        for counts, total in (((3, 2, 2, 2), 9), ((), 0)):
+            with self.subTest(counts=counts):
+                requirements = tuple(TeachingRequirement(f"r{i}", "c", "s", "t", n) for i, n in enumerate(counts))
+                snapshot = replace(self.snapshot(kind), data=TimetableData(requirements=requirements))
+                wire = RecordingTransport(completion(kind, '{"assignments":[]}'))
+                adapter = self.adapter(kind, wire, use_json_schema=True, max_output_tokens=4096)
+                candidate = adapter.solve(snapshot)
+                request, = wire.requests
+                body = request["body"]
+                self.assertEqual(body["max_tokens"], 4096)
+                schema = body["response_format"]["json_schema"]
+                assignments = schema["properties"]["assignments"]
+                self.assertEqual((assignments["minItems"], assignments["maxItems"]), (total, total))
+                self.assertIn(f"Return exactly {total} assignments", body["messages"][0]["content"])
+                self.assertEqual(candidate.assignments, ())
+                self.assertNotIn("minItems", solution_json_schema()["properties"]["assignments"])
 
     def test_cloudflare_route_uses_secret_once_and_settles_against_the_account(self):
         from taip.ai_integration.config import load_provider_configs

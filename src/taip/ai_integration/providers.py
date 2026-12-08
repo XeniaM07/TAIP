@@ -6,7 +6,7 @@ They do not confirm domain facts or determine timetable feasibility.
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 from urllib.parse import quote
 
@@ -181,6 +181,12 @@ class TimetableAIAdapter(ABC):
             self._capture_generation_parameters(max_output_tokens)
         messages = build_solution_prompt(snapshot, include_schema=not self._config.use_json_schema)
         native_schema = solution_json_schema() if self._config.use_json_schema else None
+        if self._provider_kind is ProviderKind.CLOUDFLARE and native_schema is not None:
+            lesson_count = sum(max(0, requirement.sessions_per_week) for requirement in snapshot.data.requirements)
+            native_schema["properties"]["assignments"].update(minItems=lesson_count, maxItems=lesson_count)
+            messages = replace(messages, system=(
+                f"{messages.system}\nReturn exactly {lesson_count} assignments, one for each confirmed lesson occurrence."
+            ))
         completion = self._request(messages, native_schema, max_output_tokens)
         capture_provider_response(
             raw_response=completion.text, returned_model_id=completion.returned_model_id,
