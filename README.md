@@ -46,6 +46,42 @@ Install test tooling with `uv sync --extra test` before running the unit and API
 
 Run the tests with `uv run --extra test python -m unittest discover -s tests -v`.
 
+Measure timetable verification coverage with pytest-cov:
+
+```bash
+uv run --extra test pytest tests/mathematical_verification -q \
+  --cov=taip.mathematical_verification.timetable_verifier \
+  --cov=taip.mathematical_verification.timetable_strategies \
+  --cov=taip.mathematical_verification.timetable_chain \
+  --cov=taip.mathematical_verification.timetable_audit \
+  --cov-report=term-missing \
+  --cov-report=html \
+  --cov-fail-under=80
+```
+
+The terminal report shows the test count and coverage by source file. The HTML report is written to `htmlcov/index.html`.
+
+### Mock-mode load test
+
+Install the load-test tool with `uv sync --extra test --extra load`. Start the default mock API from the repository root:
+
+```bash
+uv run uvicorn taip.application.api:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal, run a 60-second test with 10 concurrent users and a 2-user-per-second ramp-up:
+
+```bash
+uv run --extra test --extra load locust \
+  -f tests/load/locustfile.py \
+  --host http://127.0.0.1:8000 \
+  --headless -u 10 -r 2 -t 60s --only-summary
+```
+
+Each user creates one session and exercises extraction, confirmation, solving, and verification for each deterministic mock model, then repeatedly compares results. Reusing one session per user keeps the load within the in-memory session limit. Record Locust's request count, failures, throughput, and response-time percentiles. Agree on pass thresholds with the group before treating the run as successful.
+
+Captured outputs from the verifier coverage, system integration, and Locust runs are saved in the [Lab 10 test log](test-results/lab10-test-results.log).
+
 Install the backend and start it from the repository root:
 
 ```powershell

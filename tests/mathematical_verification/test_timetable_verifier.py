@@ -467,6 +467,27 @@ class TimetableVerifierTests(unittest.TestCase):
         self.assertEqual(event.violation_count, len(result.violations))
         self.assertGreaterEqual(event.duration_ms, 0)
 
+    def test_aop_records_and_reraises_strategy_errors(self) -> None:
+        class FailingStrategy(TimetableVerificationStrategy):
+            def verify(
+                self,
+                snapshot: TimetableProblemSnapshot,
+                solution: TimetableSolution,
+            ) -> TimetableVerificationResult:
+                raise RuntimeError("verification failed")
+
+        audit_log = VerificationAuditLog()
+        verifier = TimetableVerifier(strategy=FailingStrategy(), audit_log=audit_log)
+
+        with self.assertLogs("taip.mathematical_verification.timetable_audit", level="ERROR"):
+            with self.assertRaisesRegex(RuntimeError, "verification failed"):
+                verifier.verify(self.snapshot, self.solution)
+
+        event = audit_log.events[-1]
+        self.assertEqual(event.status, "error")
+        self.assertEqual(event.violation_count, 0)
+        self.assertGreaterEqual(event.duration_ms, 0)
+
     def test_chain_handler_is_abstract_and_continues_to_next_stage(self) -> None:
         self.assertTrue(TimetableVerificationHandler.__abstractmethods__)
         handler = TimetableConstraintVerificationHandler()
