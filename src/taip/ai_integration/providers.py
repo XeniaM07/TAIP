@@ -162,6 +162,14 @@ class TimetableAIAdapter(ABC):
         self._capture_generation_parameters(max_output_tokens)
         validate_source_prompt(problem.prompt, max_bytes=self._config.max_prompt_bytes)
         messages = build_extraction_prompt(problem, include_schema=not self._config.use_json_schema)
+        if self._provider_kind is ProviderKind.CLOUDFLARE:
+            messages = replace(messages, system=(
+                "For every stated weekly teaching demand, create one requirements entry linking class_id, "
+                "subject_id and teacher_id to the matching entities. Resolve a teacher's unambiguous reference "
+                "to the preceding subject. Convert the stated frequency to sessions_per_week: one lesson per week is 1. "
+                "Put each available school period in time_slots. Never mark an available period unavailable. "
+                "If no additional rules are stated, return an empty constraints array.\n" + messages.system
+            ))
         native_schema = extraction_json_schema() if self._config.use_json_schema else None
         completion = self._request(messages, native_schema, max_output_tokens)
         capture_provider_response(

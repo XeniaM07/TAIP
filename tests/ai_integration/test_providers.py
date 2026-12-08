@@ -210,6 +210,31 @@ class TimetableProviderTests(unittest.TestCase):
                     self.assertIs(body["response_format"]["json_schema"]["strict"], True)
                     self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
 
+    def test_cloudflare_extraction_distinguishes_weekly_demand_from_slot_availability(self):
+        problem = OriginalProblem("source", "Class Alba needs one Music lesson each week. Lin teaches it. "
+                                  "The only available period is Tuesday at 10:00. No additional rules.")
+        for native in (True, False):
+            with self.subTest(native=native):
+                kind = ProviderKind.CLOUDFLARE
+                wire = RecordingTransport(completion(kind))
+                self.adapter(kind, wire, use_json_schema=native, max_output_tokens=4096).extract(problem)
+                request, = wire.requests
+                body = request["body"]
+                system, user = body["messages"]
+                self.assertEqual(json.loads(user["content"]), {"prompt": problem.prompt})
+                guidance = system["content"]
+                self.assertIn("one requirements entry linking class_id, subject_id and teacher_id", guidance)
+                self.assertIn("sessions_per_week: one lesson per week is 1", guidance)
+                self.assertIn("Put each available school period in time_slots", guidance)
+                self.assertIn("Never mark an available period unavailable", guidance)
+                self.assertIn("return an empty constraints array", guidance)
+                self.assertNotIn("Alba", guidance)
+                self.assertEqual(body["max_tokens"], 4096)
+                if native:
+                    self.assertNotIn("Output JSON Schema:", guidance)
+                else:
+                    self.assertEqual(json.loads(guidance.rsplit("\n", 1)[1])["type"], "object")
+
     def test_cloudflare_native_solve_requires_the_confirmed_lesson_count(self):
         from taip.ai_integration.response_schema import solution_json_schema
 
