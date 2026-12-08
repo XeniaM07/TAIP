@@ -115,6 +115,21 @@ class HTTPTransportTests(unittest.TestCase):
                 self.assertNotIn("secret prompt", repr(error))
                 self.assertIsNone(error.__cause__)
 
+    def test_cloudflare_429_maps_only_known_codes_without_exposing_provider_details(self):
+        for payload, expected in (
+            ({"errors": [{"code": 3036, "message": "private details"}]}, "quota_exceeded"),
+            ({"error": {"code": "3040", "message": "private details"}}, "model_overloaded"),
+            ({"error": {"code": 9999, "message": "private details"}}, "rate_limit"),
+        ):
+            with self.subTest(expected=expected):
+                transport = self.make_transport(lambda request: httpx.Response(429, json=payload, headers={"Retry-After": "9"}))
+                with self.assertRaises(self.error) as caught:
+                    self.post(transport, url="https://api.cloudflare.com/client/v4/accounts/test/ai/v1/chat/completions")
+                self.assertEqual(caught.exception.code, expected)
+                self.assertEqual(caught.exception.retryable, expected != "quota_exceeded")
+                self.assertEqual(caught.exception.retry_after_seconds, None if expected == "quota_exceeded" else 9)
+                self.assertNotIn("private details", str(caught.exception))
+
     def test_openai_429_distinguishes_account_credit_from_rate_limits(self):
         url = "https://api.openai.com/v1/chat/completions"
         for code, expected in (("insufficient_quota", "quota_exceeded"),

@@ -97,7 +97,13 @@ def _vendor_error(response: httpx.Response, deadline: float, max_bytes: int) -> 
     except (AIProviderError, httpx.RequestError):
         return {}
     error = envelope.get("error")
-    return error if isinstance(error, dict) else {}
+    if isinstance(error, dict):
+        return error
+    if response.request.url.host == "api.cloudflare.com":
+        errors = envelope.get("errors")
+        if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+            return errors[0]
+    return {}
 
 
 def _response_error(response: httpx.Response, *, deadline: float, max_bytes: int) -> AIProviderError:
@@ -108,6 +114,12 @@ def _response_error(response: httpx.Response, *, deadline: float, max_bytes: int
         message = error.get("message")
         if error.get("status") == "UNAVAILABLE" and isinstance(message, str) and "high demand" in message.lower():
             return AIProviderError("model_overloaded", status_code=503, retry_after_seconds=retry_after)
+    if response.status_code == 429 and host == "api.cloudflare.com":
+        code = _vendor_error(response, deadline, max_bytes).get("code")
+        if code in (3036, "3036"):
+            return AIProviderError("quota_exceeded", status_code=429)
+        if code in (3040, "3040"):
+            return AIProviderError("model_overloaded", status_code=429, retry_after_seconds=retry_after)
     # OpenAI uses HTTP 429 for both throttling and exhausted account credit.
     if response.status_code == 429 and host == "api.openai.com":
         error = _vendor_error(response, deadline, max_bytes)

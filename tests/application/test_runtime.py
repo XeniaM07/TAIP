@@ -48,7 +48,9 @@ class RuntimeCompositionTests(unittest.TestCase):
                 self.assertEqual([item["model_id"] for item in catalog["models"]], list(MOCK_MODEL_IDS))
                 self.assertTrue(all(item["limits"] is None and item["quota"] is None for item in catalog["models"]))
                 self.assertEqual(set(runtime.workflow.create_session("demo").models), set(MOCK_MODEL_IDS))
-                self.assertEqual([model["label"] for model in catalog["models"]], ["Gemini", "GPT-OSS 120B · Groq", "Gemma 4 26B A4B · Google"])
+                self.assertEqual([model["label"] for model in catalog["models"]], ["Gemini", "GPT-OSS 120B · Groq", "Llama 3.3 70B · Cloudflare"])
+                self.assertNotIn("gemma-mock", MOCK_MODEL_IDS)
+                self.assertEqual(runtime.workflow.providers.get_provider("gemma-mock").model_id, "gemma-mock")
             finally:
                 runtime.close()
 

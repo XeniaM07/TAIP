@@ -49,7 +49,7 @@ class TimetableProviderTests(unittest.TestCase):
     def config(self, kind, **options):
         return ProviderConfig(
             model_id=kind.value, provider=kind, api_model_id="exact-vendor-model",
-            api_key="fake-never-print-secret", **options,
+            api_key="fake-never-print-secret", account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None, **options,
         )
 
     def adapter(self, kind, transport, **options):
@@ -57,6 +57,7 @@ class TimetableProviderTests(unittest.TestCase):
             ProviderKind.GEMINI: self.providers.GeminiTimetableAdapter,
             ProviderKind.GROQ: self.providers.GroqTimetableAdapter,
             ProviderKind.OPENAI: self.providers.OpenAITimetableAdapter,
+            ProviderKind.CLOUDFLARE: self.providers.CloudflareTimetableAdapter,
         }
         return classes[kind](self.config(kind, **options), transport)
 
@@ -209,6 +210,34 @@ class TimetableProviderTests(unittest.TestCase):
                     self.assertIs(body["response_format"]["json_schema"]["strict"], True)
                     self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
 
+    def test_cloudflare_route_uses_secret_once_and_settles_against_the_account(self):
+        from taip.ai_integration.config import load_provider_configs
+        from taip.ai_integration.factory import AIProviderFactory
+        from tests.ai_integration.test_config import provider_environment
+
+        account = "ab" * 16
+        env = provider_environment() | {"CLOUDFLARE_API_TOKEN": "private-test-token", "CLOUDFLARE_ACCOUNT_ID": account}
+        kind = ProviderKind.CLOUDFLARE
+        response = completion(kind)
+        response["usage"] = {"prompt_tokens": 110, "completion_tokens": 20, "total_tokens": 130}
+        transport = RecordingTransport(response)
+        factory = AIProviderFactory(load_provider_configs(env), transport=transport)
+        self.assertEqual(factory.MODEL_IDS, ("gemini", "groq", "llama"))
+        self.assertEqual(factory.model_catalog()[-1]["label"], "Llama 3.3 70B · Cloudflare")
+        self.assertEqual(transport.requests, [])
+        self.assertEqual(factory.get_provider("llama").extract(OriginalProblem("p", "One class.")).model_id, "llama")
+        request, = transport.requests
+        self.assertEqual(request["url"], f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions")
+        self.assertEqual(request["headers"]["Authorization"], "Bearer private-test-token")
+        self.assertEqual(set(request["body"]), {"model", "max_tokens", "messages", "stream", "temperature", "response_format"})
+        self.assertEqual(request["body"]["max_tokens"], 4096)
+        self.assertFalse(request["body"]["stream"])
+        self.assertEqual(factory.quota_status("llama").tokens_in_minute, 130)
+        self.assertEqual(factory.quota_status("gemini").requests_in_day, 0)
+        self.assertEqual(factory.quota_status("groq").requests_in_day, 0)
+        self.assertNotIn(account, repr(factory.model_catalog()))
+        self.assertNotIn("private-test-token", repr(request["body"]))
+
     def test_gemma_uses_the_google_credential_shared_quota_and_bounded_completion(self):
         from taip.ai_integration.config import load_provider_configs
         from taip.ai_integration.factory import AIProviderFactory
@@ -293,6 +322,8 @@ class TimetableProviderTests(unittest.TestCase):
                 self.assertNotIn("Output JSON Schema:", json.dumps(body))
                 if kind is ProviderKind.GEMINI:
                     self.assertEqual(body["generationConfig"]["responseFormat"]["text"]["schema"], extraction_json_schema())
+                elif kind is ProviderKind.CLOUDFLARE:
+                    self.assertEqual(body["response_format"], {"type": "json_schema", "json_schema": extraction_json_schema()})
                 else:
                     shape = body["response_format"]
                     self.assertEqual(shape["type"], "json_schema")

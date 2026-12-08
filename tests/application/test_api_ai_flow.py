@@ -7,7 +7,7 @@ import unittest
 
 import httpx
 
-from taip.ai_integration.config import load_provider_configs
+from taip.ai_integration.config import CLOUDFLARE_LLAMA_MODEL, load_provider_configs
 from taip.ai_integration.http_transport import HTTPJSONTransport
 from taip.application.api import create_app
 from taip.application.runtime import build_runtime
@@ -16,6 +16,7 @@ from taip.application.runtime import build_runtime
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "timetable"
 EXTRACTION = json.loads((FIXTURES / "extraction_ai1.json").read_text(encoding="utf8"))
 SOLUTION = json.loads((FIXTURES / "valid_solution.json").read_text(encoding="utf8"))
+TEST_ACCOUNT = "a" * 32
 
 
 class ProviderWire:
@@ -29,6 +30,10 @@ class ProviderWire:
         google = request.url.host == "generativelanguage.googleapis.com"
         if google:
             kind = "gemma" if "/models/gemma-" in request.url.path else "gemini"
+        elif request.url.host == "api.cloudflare.com":
+            assert request.url.path == f"/client/v4/accounts/{TEST_ACCOUNT}/ai/v1/chat/completions"
+            assert body["model"] == CLOUDFLARE_LLAMA_MODEL
+            kind = "llama"
         else:
             assert request.url.host == "api.groq.com"
             assert body["model"] == "openai/gpt-oss-120b"
@@ -59,15 +64,20 @@ class ProviderWire:
 
 
 class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
-    def runtime(self, wire, model_ids=("gemini", "groq", "gemma")):
+    def runtime(self, wire, model_ids=None, *, cloudflare=False):
         transport = HTTPJSONTransport(transport=httpx.MockTransport(wire))
         self.addCleanup(transport.close)
-        configs = load_provider_configs({
+        env = {
             "GEMINI_MODEL": "test-gemini", "GEMINI_API_KEY": "fake-never-public-gemini",
             "GROQ_MODEL": "openai/gpt-oss-120b", "GROQ_API_KEY": "fake-never-public-groq",
             "GEMMA_MODEL": "gemma-4-26b-a4b-it",
-        })
-        runtime = build_runtime([config for config in configs if config.model_id in model_ids], transport=transport)
+        }
+        if cloudflare:
+            env.update(CLOUDFLARE_ACCOUNT_ID=TEST_ACCOUNT, CLOUDFLARE_API_TOKEN="fake-never-public-cloudflare")
+        configs = load_provider_configs(env)
+        if model_ids is not None:
+            configs = [config for config in configs if config.model_id in model_ids]
+        runtime = build_runtime(configs, transport=transport)
         self.addCleanup(runtime.close)
         return runtime
 
@@ -75,16 +85,26 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
         app = create_app(runtime.workflow, runtime_info=runtime.runtime_info)
         return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
-    async def test_three_model_flow_makes_six_requests_and_replays_make_zero(self):
+    async def test_cloudflare_three_model_flow_makes_six_requests_and_replays_make_zero(self):
+        await self.check_three_model_flow("llama")
+
+    async def test_google_three_model_flow_makes_six_requests_and_replays_make_zero(self):
+        await self.check_three_model_flow("gemma")
+
+    async def check_three_model_flow(self, third_model):
         wire = ProviderWire()
-        runtime = self.runtime(wire)
+        runtime = self.runtime(wire, cloudflare=third_model == "llama")
+        model_ids = ("gemini", "groq", third_model)
         async with self.client(runtime) as client:
+            catalog = (await client.get("/api/runtime")).json()
+            self.assertEqual([model["model_id"] for model in catalog["models"]], list(model_ids))
+            self.assertEqual(wire.requests, [])
             session_id = (await client.post("/api/sessions", json={"prompt": "Explicit school timetable fixture"})).json()["session_id"]
             extracted = await client.post(f"/api/sessions/{session_id}/extract")
             self.assertEqual(extracted.status_code, 200, extracted.text)
             self.assertEqual(extracted.json()["status"], "DRAFT")
             self.assertEqual(len(wire.requests), 3)
-            for model_id in ("gemini", "groq", "gemma"):
+            for model_id in model_ids:
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)
@@ -96,24 +116,32 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("result", attempt["invocation"])
                     self.assertEqual(attempt["invocation"]["usage"]["total_tokens"], 40)
             self.assertEqual(response.json()["status"], "COMPLETED")
-            self.assertEqual(len(wire.requests), 6)
+            self.assertCountEqual(wire.requests, [(model, action) for model in model_ids for action in ("extract", "solve")])
             await client.post(f"/api/sessions/{session_id}/extract")
-            for model_id in ("gemini", "groq", "gemma"):
+            for model_id in model_ids:
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(len(wire.requests), 6)
             compared = await client.get(f"/api/sessions/{session_id}/compare")
-            self.assertEqual({row["model_id"] for row in compared.json()["report"]["rows"]}, {"gemini", "groq", "gemma"})
+            self.assertEqual({row["model_id"] for row in compared.json()["report"]["rows"]}, set(model_ids))
             catalog = await client.get("/api/runtime")
             self.assertNotIn("fake-never-public", catalog.text)
+            self.assertNotIn(TEST_ACCOUNT, catalog.text)
             self.assertNotIn("Explicit school timetable fixture", catalog.text)
             models = {model["model_id"]: model for model in catalog.json()["models"]}
             self.assertEqual(models["groq"]["label"], "GPT-OSS 120B · Groq")
-            self.assertEqual(models["gemma"]["label"], "Gemma 4 26B A4B · Google")
-            self.assertEqual(models["gemini"]["quota"]["requests_in_day"], 4)
             self.assertEqual(models["groq"]["quota"]["requests_in_day"], 2)
-            self.assertEqual(models["gemma"]["quota"], models["gemini"]["quota"])
+            if third_model == "llama":
+                self.assertEqual(models["llama"]["label"], "Llama 3.3 70B · Cloudflare")
+                self.assertEqual(models["llama"]["provider"], "cloudflare")
+                self.assertEqual(models["llama"]["requested_model_id"], CLOUDFLARE_LLAMA_MODEL)
+                self.assertEqual(models["llama"]["quota"]["requests_in_day"], 2)
+                self.assertEqual(models["gemini"]["quota"]["requests_in_day"], 2)
+            else:
+                self.assertEqual(models["gemma"]["label"], "Gemma 4 26B A4B · Google")
+                self.assertEqual(models["gemma"]["quota"], models["gemini"]["quota"])
+                self.assertEqual(models["gemini"]["quota"]["requests_in_day"], 4)
             self.assertEqual(len(runtime.invocations), 6)
 
     async def test_partial_provider_failure_is_reconciled_without_automatic_retry(self):

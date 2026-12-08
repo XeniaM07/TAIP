@@ -195,6 +195,22 @@ Get-TaipComposeArguments -RepositoryRoot $env:TAIP_TEST_ROOT -PrivateDirectory $
         self.assertIn("Error", result)
         self.assertFalse((self.private / "launcher.compose.yaml").exists())
 
+    def test_workers_ai_credentials_select_only_the_cloudflare_overlay(self):
+        self.private.mkdir()
+        self.desktop.joinpath("keys").write_text(
+            "GEMINI_API_KEY=synthetic-gemini\nGROQ_API_KEY=synthetic-groq\n"
+            "CLOUDFLARE_ACCOUNT_ID=" + "a" * 32 + "\nCLOUDFLARE_API_TOKEN=synthetic-workers-token\n",
+            encoding="utf-8",
+        )
+        result = self.exercise(r"""
+$config=Get-TaipKeyConfiguration -DesktopDirectory $env:TAIP_TEST_DESKTOP
+$argsList=Get-TaipComposeArguments -RepositoryRoot $env:TAIP_TEST_ROOT -PrivateDirectory $env:TAIP_TEST_PRIVATE -Configuration $config
+@{Args=$argsList}
+""")
+        self.assertIn(str(ROOT / "compose.public.cloudflare.yaml"), result["Args"])
+        self.assertNotIn(str(ROOT / "compose.public.ai.yaml"), result["Args"])
+        self.assertNotIn("synthetic-workers-token", str(result))
+
     def test_full_live_launch_reuses_state_and_rotates_only_effective_configuration(self):
         self.desktop.joinpath("keys").write_text(
             "GEMINI_API_KEY=synthetic-gemini-key\nGROQ_API_KEY=synthetic-groq-key\n"

@@ -14,7 +14,7 @@ function Get-TaipDockerEnvironment {
     # Enumerate names only. Never copy inherited provider keys into generated state
     # or mutate the user's environment; explicit launcher env files own this child.
     foreach ($name in [System.Environment]::GetEnvironmentVariables().Keys) {
-        if ([string]$name -match '^(TAIP_|GEMINI_|GROQ_|GEMMA_|QWEN_|OPENAI_|OPENROUTER_)') {
+        if ([string]$name -match '^(TAIP_|GEMINI_|GROQ_|GEMMA_|LLAMA_|CLOUDFLARE_|QWEN_|OPENAI_|OPENROUTER_)') {
             $environment[[string]$name] = $null
         }
     }

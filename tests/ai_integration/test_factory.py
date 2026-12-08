@@ -23,6 +23,7 @@ def configuration(kind, model_id=None):
         provider=kind,
         api_model_id="vendor/exact-" + kind.value,
         api_key="fake-secret-" + kind.value,
+        account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None,
     )
 
 
@@ -39,6 +40,7 @@ class ProviderFactoryTests(unittest.TestCase):
             (ProviderKind.GEMINI, self.factory.GeminiTimetableAdapterCreator, self.providers.GeminiTimetableAdapter),
             (ProviderKind.GROQ, self.factory.GroqTimetableAdapterCreator, self.providers.GroqTimetableAdapter),
             (ProviderKind.OPENAI, self.factory.OpenAITimetableAdapterCreator, self.providers.OpenAITimetableAdapter),
+            (ProviderKind.CLOUDFLARE, self.factory.CloudflareTimetableAdapterCreator, self.providers.CloudflareTimetableAdapter),
         )
 
     def test_abstract_creator_cannot_be_instantiated(self):
@@ -78,9 +80,9 @@ class ProviderFactoryTests(unittest.TestCase):
             tuple(configuration(kind) for kind in ProviderKind), transport=self.transport,
         )
         self.assertIsInstance(factory, AIProviderFactoryPort)
-        self.assertEqual(factory.MODEL_IDS, ("gemini", "groq", "openai"))
+        self.assertEqual(factory.MODEL_IDS, ("gemini", "groq", "openai", "cloudflare"))
         labels = [model["label"] for model in factory.model_catalog()]
-        self.assertEqual(labels, ["Gemini · vendor/exact-gemini", "Groq · vendor/exact-groq", "OpenAI · vendor/exact-openai"])
+        self.assertEqual(labels, ["Gemini · vendor/exact-gemini", "Groq · vendor/exact-groq", "OpenAI · vendor/exact-openai", "Cloudflare · vendor/exact-cloudflare"])
         for kind, _, adapter_type in self.creator_pairs():
             with self.subTest(provider=kind):
                 adapter = factory.get_provider(kind.value)

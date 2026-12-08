@@ -6,6 +6,7 @@ from enum import Enum
 from hashlib import sha256
 import math
 import os
+import re
 from pathlib import Path
 import stat
 
@@ -17,10 +18,12 @@ class ProviderKind(str, Enum):
     GEMINI = "gemini"
     GROQ = "groq"
     OPENAI = "openai"
+    CLOUDFLARE = "cloudflare"
 
 
 GEMINI_FLASH_MODEL = "gemini-3.6-flash"
 GEMMA_MODEL = "gemma-4-26b-a4b-it"
+CLOUDFLARE_LLAMA_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 GROQ_GPT_OSS_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
 
@@ -58,6 +61,7 @@ class ProviderConfig:
     max_input_bytes: int = 65536
     max_request_bytes: int = 131072
     rate_limits: RateLimitPolicy = field(default_factory=RateLimitPolicy)
+    account_id: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         for name in ("model_id", "api_model_id", "api_key"):
@@ -70,6 +74,11 @@ class ProviderConfig:
                 raise AIConfigurationError(name) from None
         if not isinstance(self.provider, ProviderKind):
             raise AIConfigurationError("provider")
+        if self.provider is ProviderKind.CLOUDFLARE:
+            if not isinstance(self.account_id, str) or re.fullmatch(r"[a-f0-9]{32}", self.account_id) is None:
+                raise AIConfigurationError("account_id")
+        elif self.account_id is not None:
+            raise AIConfigurationError("account_id")
         if not _is_finite_number(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise AIConfigurationError("timeout_seconds")
         if not _is_finite_number(self.temperature) or not 0 <= self.temperature <= 2:
@@ -87,9 +96,10 @@ class ProviderConfig:
 
 
 def provider_quota_key(config: ProviderConfig) -> tuple[str, bytes]:
-    """Group aliases by service and credential without retaining a plaintext key."""
+    """Group aliases by service and account or credential without storing it in plaintext."""
     try:
-        fingerprint = sha256(config.api_key.encode("utf-8")).digest()
+        owner = config.account_id or config.api_key
+        fingerprint = sha256(owner.encode("utf-8")).digest()
     except UnicodeError:
         raise AIConfigurationError("api_key") from None
     return config.provider.value, fingerprint
@@ -117,6 +127,28 @@ def _schema_option(environment: Mapping[str, str], name: str, *, default: bool) 
     if not isinstance(value, str) or value not in ("true", "false"):
         raise AIConfigurationError(name)
     return value == "true"
+
+
+def _credential(source: Mapping[str, str], key_name: str) -> str:
+    file_name = key_name + "_FILE"
+    if file_name not in source:
+        return _require_string(source.get(key_name), key_name)
+    if key_name in source:
+        raise AIConfigurationError(file_name)
+    path = _require_string(source[file_name], file_name)
+    try:
+        secret_path = Path(path)
+        if not stat.S_ISREG(secret_path.stat().st_mode):
+            raise ValueError
+        with secret_path.open("rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError
+            content = stream.read(4097)
+        if len(content) > 4096:
+            raise ValueError
+        return _require_string(content.decode("utf-8").rstrip("\r\n"), file_name)
+    except (OSError, ValueError, UnicodeError):
+        raise AIConfigurationError(file_name) from None
 
 
 def _rate_policy(environment: Mapping[str, str], *prefixes: str) -> RateLimitPolicy:
@@ -148,11 +180,11 @@ def _tightest_policy(first: RateLimitPolicy, second: RateLimitPolicy) -> RateLim
 def load_provider_configs(
     environment: Mapping[str, str] | None = None,
 ) -> tuple[ProviderConfig, ...]:
-    """Load Gemini, GPT-OSS on Groq, and Gemma from explicit environment settings.
+    """Load Gemini, GPT-OSS on Groq, and the configured third comparison model.
 
-    All three model slugs are required. The Google-hosted models share one
-    credential and one account budget. Each service credential is supplied inline
-    or through an explicit *_API_KEY_FILE, never both. No dotenv state is merged;
+    Cloudflare account credentials select Llama. Otherwise Gemma shares the
+    Google credential and budget. Credentials come from inline values or an
+    explicit secret file. No dotenv state is merged;
     an explicit mapping never falls back to the ambient environment.
     """
     source = os.environ if environment is None else environment
@@ -183,26 +215,7 @@ def load_provider_configs(
     )
     for provider in (ProviderKind.GEMINI, ProviderKind.GROQ):
         prefix = provider.value.upper()
-        key_name, file_name = f"{prefix}_API_KEY", f"{prefix}_API_KEY_FILE"
-        if file_name in source:
-            if key_name in source:
-                raise AIConfigurationError(file_name)
-            path = _require_string(source[file_name], file_name)
-            try:
-                secret_path = Path(path)
-                if not stat.S_ISREG(secret_path.stat().st_mode):
-                    raise ValueError
-                with secret_path.open("rb") as stream:
-                    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                        raise ValueError
-                    content = stream.read(4097)
-                if len(content) > 4096:
-                    raise ValueError
-                api_key = _require_string(content.decode("utf-8").rstrip("\r\n"), file_name)
-            except (OSError, ValueError, UnicodeError):
-                raise AIConfigurationError(file_name) from None
-        else:
-            api_key = _require_string(source.get(key_name), key_name)
+        api_key = _credential(source, f"{prefix}_API_KEY")
         api_model_id = _require_string(source.get(f"{prefix}_MODEL"), f"{prefix}_MODEL")
         use_json_schema = _schema_option(
             source, f"{prefix}_JSON_SCHEMA",
@@ -225,6 +238,28 @@ def load_provider_configs(
             raise AIConfigurationError(field_name or control_fields.get(error.field, error.field)) from None
         configs.append(config)
     gemini = configs[0]
+    cloudflare_identity = ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_TOKEN_FILE")
+    if any(key in source for key in cloudflare_identity):
+        account = _require_string(source.get("CLOUDFLARE_ACCOUNT_ID"), "CLOUDFLARE_ACCOUNT_ID")
+        token = _credential(source, "CLOUDFLARE_API_TOKEN")
+        model = _require_string(source.get("LLAMA_MODEL", CLOUDFLARE_LLAMA_MODEL), "LLAMA_MODEL")
+        historical_limits = _tightest_policy(google_limits, legacy_slot_limits)
+        limits = _tightest_policy(
+            historical_limits, _rate_policy(source, "LLAMA", "GEMMA", "QWEN", "OPENAI", "OPENROUTER"),
+        )
+        try:
+            llama = replace(
+                gemini, model_id="llama", provider=ProviderKind.CLOUDFLARE, api_model_id=model,
+                account_id=account, api_key=token, rate_limits=limits,
+                max_output_tokens=min(gemini.max_output_tokens, 4096),
+                use_json_schema=_schema_option(source, "LLAMA_JSON_SCHEMA", default=model == CLOUDFLARE_LLAMA_MODEL),
+            )
+        except AIConfigurationError as error:
+            fields_to_env = {
+                "api_key": "CLOUDFLARE_API_TOKEN", "account_id": "CLOUDFLARE_ACCOUNT_ID", "api_model_id": "LLAMA_MODEL",
+            }
+            raise AIConfigurationError(fields_to_env.get(error.field, error.field)) from None
+        return (*configs, llama)
     gemma_model = _require_string(source.get("GEMMA_MODEL"), "GEMMA_MODEL")
     if gemma_model == gemini.api_model_id:
         raise AIConfigurationError("GEMMA_MODEL")

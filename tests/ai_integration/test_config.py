@@ -150,6 +150,49 @@ class ProviderConfigurationTests(unittest.TestCase):
         self.assertEqual(tuple(config.use_json_schema for config in configs), (False, False, False))
         self.assertEqual(environment, before)
 
+    def test_cloudflare_credentials_select_an_independent_bounded_llama_slot(self):
+        env = provider_environment() | {
+            "CLOUDFLARE_API_TOKEN": "private-cloudflare-token", "CLOUDFLARE_ACCOUNT_ID": "ab" * 16,
+            "LLAMA_REQUESTS_PER_DAY": "90", "GEMMA_REQUESTS_PER_DAY": "80", "QWEN_REQUESTS_PER_DAY": "70",
+            "LLAMA_MAX_CONCURRENT": "1", "GEMMA_TOKENS_PER_MINUTE": "4000", "OPENAI_REQUESTS_PER_MINUTE": "3",
+        }
+        del env["GEMMA_MODEL"]
+        gemini, groq, llama = self.config.load_provider_configs(env)
+        self.assertEqual((gemini.model_id, groq.model_id, llama.model_id), ("gemini", "groq", "llama"))
+        self.assertEqual(llama.provider, self.config.ProviderKind.CLOUDFLARE)
+        self.assertEqual(llama.api_model_id, "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+        self.assertTrue(llama.use_json_schema)
+        self.assertEqual(llama.max_output_tokens, 4096)
+        self.assertEqual(llama.rate_limits.requests_per_day, 70)
+        self.assertEqual(llama.rate_limits.max_concurrent, 1)
+        self.assertEqual(llama.rate_limits.tokens_per_minute, 4000)
+        self.assertEqual(llama.rate_limits.requests_per_minute, 3)
+        self.assertNotIn(llama.account_id, repr(llama))
+        self.assertNotIn(llama.api_key, repr(llama))
+        self.assertNotEqual(self.config.provider_quota_key(gemini), self.config.provider_quota_key(llama))
+        rotated = self.config.load_provider_configs(env | {
+            "CLOUDFLARE_API_TOKEN": "replacement", "TAIP_AI_MAX_OUTPUT_TOKENS": "768", "LLAMA_JSON_SCHEMA": "false",
+        })[-1]
+        self.assertEqual(rotated.max_output_tokens, 768)
+        self.assertFalse(rotated.use_json_schema)
+        self.assertEqual(self.config.provider_quota_key(llama), self.config.provider_quota_key(rotated))
+
+    def test_partial_cloudflare_identity_or_malformed_account_fails_safely(self):
+        token = {"CLOUDFLARE_API_TOKEN": "private-cloudflare-token"}
+        for settings, expected in (
+            (token, "CLOUDFLARE_ACCOUNT_ID"),
+            ({"CLOUDFLARE_ACCOUNT_ID": "0" * 32}, "CLOUDFLARE_API_TOKEN"),
+            (token | {"CLOUDFLARE_ACCOUNT_ID": "AB" * 16}, "CLOUDFLARE_ACCOUNT_ID"),
+            (token | {"CLOUDFLARE_ACCOUNT_ID": "0" * 31 + "/"}, "CLOUDFLARE_ACCOUNT_ID"),
+            (token | {"CLOUDFLARE_ACCOUNT_ID": "a" * 33}, "CLOUDFLARE_ACCOUNT_ID"),
+            (token | {"CLOUDFLARE_ACCOUNT_ID": "0" * 32, "CLOUDFLARE_API_TOKEN_FILE": "path"},
+             "CLOUDFLARE_API_TOKEN_FILE"),
+        ):
+            with self.subTest(field=expected), self.assertRaises(self.error) as caught:
+                self.config.load_provider_configs(provider_environment() | settings)
+            self.assertEqual(caught.exception.field, expected)
+            self.assertNotIn(token["CLOUDFLARE_API_TOKEN"], str(caught.exception))
+
     def test_loader_reports_missing_or_invalid_required_variables_safely(self):
         for field in provider_environment():
             for value in (None, "", " ", " untrimmed ", True, 42):

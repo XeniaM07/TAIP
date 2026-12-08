@@ -27,7 +27,8 @@ class ProviderIntegrationTests(unittest.TestCase):
             requests.append(json.loads(request.content))
             return httpx.Response(200, json=envelopes.pop(0))
 
-        config = ProviderConfig(kind.value, kind, "configured-exact-model", "fake-api-key")
+        config = ProviderConfig(kind.value, kind, "configured-exact-model", "fake-api-key",
+                              account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None)
         with HTTPJSONTransport(transport=httpx.MockTransport(handler)) as transport:
             factory = AIProviderFactory((config,), transport=transport)
             provider = factory.get_provider(kind.value)

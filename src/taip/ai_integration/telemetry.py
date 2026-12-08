@@ -52,7 +52,7 @@ def parse_provider_usage(
             reasoning_tokens=_token_count(reported.get("thoughtsTokenCount")),
             cached_input_tokens=_token_count(reported.get("cachedContentTokenCount")),
         )
-    elif provider in (ProviderKind.GROQ, ProviderKind.OPENAI):
+    elif provider in (ProviderKind.GROQ, ProviderKind.OPENAI, ProviderKind.CLOUDFLARE):
         reported = _mapping(envelope.get("usage"))
         completion_details = _mapping(reported.get("completion_tokens_details"))
         prompt_details = _mapping(reported.get("prompt_tokens_details"))

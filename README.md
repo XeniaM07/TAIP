@@ -4,7 +4,7 @@ TrustTable is a school timetable studio built for the **AI-Assisted Mathematical
 
 ## Scope
 
-The application starts with mock models by default. Live deployments offer three independent timetable workspaces: Gemini and Gemma on Google, and GPT-OSS on Groq. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
+The application starts with mock models by default. A live deployment offers three independent timetable workspaces. Gemini uses Google and GPT-OSS uses Groq. The third model is Llama 3.3 70B on Cloudflare Workers AI when configured, or Gemma on Google. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
 
 ## Requirements
 
@@ -80,6 +80,8 @@ For live Docker runs, copy [the provider configuration example](deployment/provi
 The Windows launcher reads `keys` (or `keys.txt`) on the Desktop. Supply `GEMINI_API_KEY` and `GROQ_API_KEY` for live mode. Gemini and Gemma use the same Google credential. Each workspace keeps its own draft, solution and verification result. The launcher defaults to `gemini-3.6-flash` and `gemma-4-26b-a4b-it` on Google and `openai/gpt-oss-120b` on Groq. Set `GEMINI_MODEL`, `GEMMA_MODEL`, or `GROQ_MODEL` to override the corresponding default.
 
 Existing Desktop files with Gemini and Groq credentials work as they are. An existing `GEMINI_MODEL` override still takes precedence over the new launcher default. In the private `providers.env`, the third workspace reads quota settings in precedence order from `GEMMA_`, `QWEN_`, `OPENAI_`, then `OPENROUTER_`. The shared Google credential uses the tighter of the Gemini and Gemma limits. GPT-OSS retains the tighter of its Groq limits and the previous third-workspace limits, including their defaults. If a custom limit changes while Redis still holds usage under the old policy, new requests can be rejected until that accounting state expires. Keep the recorded usage during the transition.
+
+To select Workers AI on Windows, add both `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the Desktop file. The launcher writes the token to its private directory and mounts it only in the backend. For Docker, supply the account ID and `CLOUDFLARE_API_TOKEN_FILE` in the private provider environment. Use `compose.local.cloudflare.yaml` or `compose.public.cloudflare.yaml` as the live overlay for the corresponding base stack. Llama uses `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Its request, token and concurrency limits use the `LLAMA_` prefix.
 
 ### Architecture and monitoring
 

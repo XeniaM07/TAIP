@@ -1,0 +1,17 @@
+services:
+  cloudflare-providers:
+    extends:
+      file: compose.ai-settings.yaml
+      service: live-providers
+    environment:
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:?Set the Workers AI account ID}
+      CLOUDFLARE_API_TOKEN_FILE: /run/secrets/cloudflare_api_token
+      LLAMA_MODEL:
+      LLAMA_JSON_SCHEMA:
+      LLAMA_REQUESTS_PER_MINUTE:
+      LLAMA_REQUESTS_PER_DAY:
+      LLAMA_TOKENS_PER_MINUTE:
+      LLAMA_MAX_CONCURRENT:
+      LLAMA_WARNING_FRACTION:
+    secrets:
+      - cloudflare_api_token

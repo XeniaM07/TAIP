@@ -138,7 +138,11 @@ function Get-TaipComposeArguments {
         '--env-file', (Join-Path $PrivateDirectory 'public.env'))
     if ($Configuration.Mode -eq 'live') { $arguments += @('--env-file', (Join-Path $PrivateDirectory 'providers.env')) }
     $arguments += @('-f', (Join-Path $RepositoryRoot 'compose.public.yaml'))
-    if ($Configuration.Mode -eq 'live') { $arguments += @('-f', (Join-Path $RepositoryRoot 'compose.public.ai.yaml')) }
+    if ($Configuration.Mode -eq 'live') {
+        $aiOverlay = 'compose.public.ai.yaml'
+        if ($Configuration.Values.CLOUDFLARE_API_TOKEN) { $aiOverlay = 'compose.public.cloudflare.yaml' }
+        $arguments += @('-f', (Join-Path $RepositoryRoot $aiOverlay))
+    }
     $arguments += @('-f', $overlay)
     return ,$arguments
 }
@@ -250,7 +254,7 @@ function Save-TaipLauncherDiagnostics {
             $text += "`nContainer diagnostics were unavailable."
         }
         if ($Configuration -and $Configuration.Values) {
-            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY')) {
+            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN')) {
                 $value = [string]$Configuration.Values[$name]
                 if ($value) { $text = $text.Replace($value, '[redacted]') }
             }

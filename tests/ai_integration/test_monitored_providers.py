@@ -22,7 +22,8 @@ class MonitoredProviderTests(unittest.TestCase):
         self.monitoring = import_module(name)
 
     def config(self, kind):
-        return ProviderConfig(kind.value, kind, "requested-exact-model", "fake-secret-key")
+        return ProviderConfig(kind.value, kind, "requested-exact-model", "fake-secret-key",
+                              account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None)
 
     def snapshot(self, kind):
         return TimetableProblemSnapshot("snap", "draft", "problem", kind.value, 1, "Source", TimetableData())

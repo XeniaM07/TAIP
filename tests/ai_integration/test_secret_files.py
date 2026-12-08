@@ -24,6 +24,16 @@ class SecretFileTests(unittest.TestCase):
             self.assertEqual(configs[0].api_key, configs[2].api_key)
             self.assertEqual(environment, before)
 
+    def test_cloudflare_token_file_selects_llama(self):
+        with TemporaryDirectory() as directory:
+            token = Path(directory) / "cloudflare-token"
+            token.write_text("test-cloudflare-token\n", encoding="utf-8")
+            env = provider_environment() | {"CLOUDFLARE_ACCOUNT_ID": "ab" * 16, "CLOUDFLARE_API_TOKEN_FILE": str(token)}
+            llama = load_provider_configs(env)[2]
+            self.assertEqual(llama.model_id, "llama")
+            self.assertEqual(llama.api_key, "test-cloudflare-token")
+            self.assertNotIn(str(token), repr(llama))
+
     def test_ambiguous_inline_and_file_keys_fail_closed_without_echo(self):
         with self.assertRaises(AIConfigurationError) as caught:
             load_provider_configs(provider_environment() | {"GEMINI_API_KEY_FILE": "private-secret-path"})

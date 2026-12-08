@@ -27,7 +27,8 @@ from tests.ai_integration.test_config import provider_environment
 
 class WorkflowAIIntegrationTests(unittest.TestCase):
     def config(self, kind):
-        return ProviderConfig(kind.value, kind, "exact-api-model", "fake-never-log-key")
+        return ProviderConfig(kind.value, kind, "exact-api-model", "fake-never-log-key",
+                              account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None)
 
     def roundtrip(self, kind, solution_text):
         replies = [completion(kind, EXTRACTION_RESPONSE), completion(kind, solution_text)]
@@ -93,12 +94,16 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
         session = service.create_session(PROMPT)
         with self.assertLogs("taip.application.workflow", level="ERROR") as logs:
             service.extract(session.session_id)
-        self.assertEqual(len(requests), 3)
+        self.assertEqual(len(requests), len(ProviderKind))
+        self.assertEqual(session.models["cloudflare"].status, WorkflowStatus.DRAFT)
         self.assertEqual(session.models["gemini"].status, WorkflowStatus.DRAFT)
         self.assertEqual(session.models["openai"].status, WorkflowStatus.DRAFT)
         self.assertEqual(session.models["groq"].status, WorkflowStatus.FAILED)
-        self.assertEqual([record.outcome for record in records], ["success", "error", "success"])
-        self.assertEqual(records[1].error_code, "timeout")
+        outcomes = {record.model_id: (record.outcome, record.error_code) for record in records}
+        self.assertEqual(outcomes, {
+            "gemini": ("success", None), "groq": ("error", "timeout"),
+            "openai": ("success", None), "cloudflare": ("success", None),
+        })
         self.assertNotIn("private network details", "\n".join(logs.output))
         self.assertNotIn("fake-never-log-key", "\n".join(logs.output))
 

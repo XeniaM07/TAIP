@@ -34,6 +34,7 @@ class InvocationTelemetryTests(unittest.TestCase):
     def provider(self, kind, *envelopes):
         records = []
         config = ProviderConfig(kind.value, kind, "exact-api-model", "fake-private-key",
+                                account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None,
                                 temperature=0.25, max_output_tokens=2048, use_json_schema=True)
         provider = AIProviderFactory((config,), transport=RecordingTransport(*envelopes), observer=records.append).get_provider(kind.value)
         return provider, records

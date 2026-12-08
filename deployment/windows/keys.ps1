@@ -1,19 +1,37 @@
 # Provider credentials are data. Never evaluate their contents or log their values.
 
 function Get-TaipProviderFieldNames {
-    return @(
+    param([bool]$WithCloudflare = $false)
+    $fields = @(
         'GEMINI_API_KEY', 'GROQ_API_KEY',
-        'GEMINI_MODEL', 'GROQ_MODEL', 'GEMMA_MODEL'
+        'GEMINI_MODEL', 'GROQ_MODEL'
     )
+    if ($WithCloudflare) { $fields += @('CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'LLAMA_MODEL') }
+    else { $fields += 'GEMMA_MODEL' }
+    return $fields
 }
 
 function Get-TaipProviderModelDefaults {
+    param([bool]$WithCloudflare = $false)
     # Exact project defaults; availability and charges depend on each account.
-    return @{
+    $defaults = @{
         GEMINI_MODEL = 'gemini-3.6-flash'
         GROQ_MODEL = 'openai/gpt-oss-120b'
         GEMMA_MODEL = 'gemma-4-26b-a4b-it'
     }
+    if ($WithCloudflare) { $defaults.LLAMA_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast' }
+    return $defaults
+}
+
+function Test-TaipCloudflareConfiguration {
+    param([hashtable]$Values)
+    $account = [string]$Values.CLOUDFLARE_ACCOUNT_ID
+    $token = [string]$Values.CLOUDFLARE_API_TOKEN
+    if (-not $account -and -not $token) { return $false }
+    if (-not $account) { throw 'Workers AI requires CLOUDFLARE_ACCOUNT_ID.' }
+    if (-not $token) { throw 'Workers AI requires CLOUDFLARE_API_TOKEN.' }
+    if ($account -cnotmatch '^[a-f0-9]{32}$') { throw 'Invalid CLOUDFLARE_ACCOUNT_ID.' }
+    return $true
 }
 
 function Get-TaipKeyFingerprint {
@@ -22,7 +40,7 @@ function Get-TaipKeyFingerprint {
     $canonical = New-Object System.Text.StringBuilder
     [void]$canonical.Append("MODE=$Mode`n")
     if ($Mode -eq 'live') {
-        foreach ($name in (Get-TaipProviderFieldNames)) {
+        foreach ($name in (Get-TaipProviderFieldNames -WithCloudflare (Test-TaipCloudflareConfiguration $Values))) {
             [void]$canonical.Append($name).Append('=').Append($Values[$name]).Append("`n")
         }
     }
@@ -42,7 +60,7 @@ function Assert-TaipProviderValue {
         throw "Invalid value for $Name."
     }
     $maximum = 512
-    if ($Name.EndsWith('_API_KEY')) { $maximum = 4096 }
+    if ($Name.EndsWith('_API_KEY') -or $Name -ceq 'CLOUDFLARE_API_TOKEN') { $maximum = 4096 }
     $encoding = New-Object System.Text.UTF8Encoding($false, $true)
     try { $length = $encoding.GetByteCount($Value) }
     catch { throw "Invalid value for $Name." }
@@ -94,7 +112,7 @@ function Get-TaipKeyConfiguration {
         throw 'The Desktop keys file contains a forbidden control character.'
     }
 
-    $fields = @(Get-TaipProviderFieldNames)
+    $fields = @(Get-TaipProviderFieldNames -WithCloudflare $true) + 'GEMMA_MODEL'
     $seen = @{}
     $values = @{}
     $requestedMode = ''
@@ -138,16 +156,17 @@ function Get-TaipKeyConfiguration {
     $present = @($keyFields | Where-Object { $values.ContainsKey($_) -and $values[$_].Length -gt 0 })
     $mode = 'mock'
     if ($requestedMode -ne 'mock') {
+        $withCloudflare = Test-TaipCloudflareConfiguration $values
         if ($missing.Count -eq 0) {
             $mode = 'live'
-            $defaults = Get-TaipProviderModelDefaults
+            $defaults = Get-TaipProviderModelDefaults -WithCloudflare $withCloudflare
             foreach ($name in $defaults.Keys) {
                 if (-not $values.ContainsKey($name) -or $values[$name].Length -eq 0) {
                     $values[$name] = $defaults[$name]
                 }
             }
         }
-        elseif ($requestedMode -eq 'live' -or $present.Count -gt 0 -or $hasRetiredKey) {
+        elseif ($requestedMode -eq 'live' -or $present.Count -gt 0 -or $hasRetiredKey -or $withCloudflare) {
             throw ('Complete the Gemini and Groq API keys or set MODE=mock. Missing fields: ' + ($missing -join ', ') + '.')
         }
     }
@@ -161,7 +180,7 @@ function New-TaipKeyTemplate {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path)
 
-    $defaults = Get-TaipProviderModelDefaults
+    $defaults = Get-TaipProviderModelDefaults -WithCloudflare $true
     $text = @(
         '# TrustTable provider configuration: keep this file private.',
         '# Leave both keys blank for mock mode, or fill both for live mode.',
@@ -173,7 +192,10 @@ function New-TaipKeyTemplate {
         '# Availability and pricing depend on your provider accounts.',
         ('# GEMINI_MODEL=' + $defaults['GEMINI_MODEL']),
         ('# GROQ_MODEL=' + $defaults['GROQ_MODEL']),
-        ('# GEMMA_MODEL=' + $defaults['GEMMA_MODEL']), ''
+        ('# GEMMA_MODEL=' + $defaults['GEMMA_MODEL']), '',
+        '# Optional: fill both Cloudflare fields to use Workers AI Llama as the third model.',
+        '# CLOUDFLARE_ACCOUNT_ID=', '# CLOUDFLARE_API_TOKEN=',
+        ('# LLAMA_MODEL=' + $defaults['LLAMA_MODEL']), ''
     ) -join "`n"
     $encoding = New-Object System.Text.UTF8Encoding($false, $true)
     $stream = $null
@@ -236,7 +258,9 @@ function Write-TaipProviderConfiguration {
 
     if ($Configuration.Mode -eq 'mock' -or $Configuration.Mode -eq 'missing') { return '' }
     if ($Configuration.Mode -ne 'live') { throw 'Provider configuration has an invalid mode.' }
-    foreach ($name in (Get-TaipProviderFieldNames)) {
+    $withCloudflare = Test-TaipCloudflareConfiguration $Configuration.Values
+    $fields = @(Get-TaipProviderFieldNames -WithCloudflare $withCloudflare)
+    foreach ($name in $fields) {
         if (-not ($Configuration.Values[$name] -is [string]) -or $Configuration.Values[$name].Length -eq 0) {
             throw "Provider configuration requires $name."
         }
@@ -254,8 +278,8 @@ function Write-TaipProviderConfiguration {
     # Keep operator limits when refreshing generated model IDs and secret file paths.
     if ([System.IO.File]::Exists($environmentPath)) {
         $globalControl = 'TAIP_AI_(?:TIMEOUT_SECONDS|TEMPERATURE|MAX_(?:OUTPUT_TOKENS|RESPONSE_BYTES|PROMPT_BYTES|INPUT_BYTES|REQUEST_BYTES))'
-        $providerQuota = '(?:GEMINI|GROQ|GEMMA|QWEN|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
-        $providerSchema = '(?:GEMINI|GROQ|GEMMA)_JSON_SCHEMA'
+        $providerQuota = '(?:GEMINI|GROQ|GEMMA|LLAMA|QWEN|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
+        $providerSchema = '(?:GEMINI|GROQ|GEMMA|LLAMA)_JSON_SCHEMA'
         foreach ($line in [System.IO.File]::ReadLines($environmentPath)) {
             if ($line -cmatch "^\s*(?:export\s+)?(?:$globalControl|$providerQuota|$providerSchema)\s*=") {
                 $lines += $line
@@ -267,7 +291,13 @@ function Write-TaipProviderConfiguration {
         Write-TaipPrivateTextIfChanged -Path $keyPath -Text $Configuration.Values[$provider + '_API_KEY']
         $lines += $provider + '_API_KEY_FILE=' + (ConvertTo-TaipProviderDotenvValue -Value $keyPath.Replace('\', '/'))
     }
-    foreach ($name in (Get-TaipProviderFieldNames | Where-Object { $_.EndsWith('_MODEL') })) {
+    if ($withCloudflare) {
+        $tokenPath = Join-Path $keyDirectory 'cloudflare-api-token.txt'
+        Write-TaipPrivateTextIfChanged -Path $tokenPath -Text $Configuration.Values.CLOUDFLARE_API_TOKEN
+        $lines += 'CLOUDFLARE_API_TOKEN_FILE=' + (ConvertTo-TaipProviderDotenvValue -Value $tokenPath.Replace('\', '/'))
+        $lines += 'CLOUDFLARE_ACCOUNT_ID=' + $Configuration.Values.CLOUDFLARE_ACCOUNT_ID
+    }
+    foreach ($name in ($fields | Where-Object { $_.EndsWith('_MODEL') })) {
         $lines += $name + '=' + (ConvertTo-TaipProviderDotenvValue -Value $Configuration.Values[$name])
     }
     Write-TaipPrivateTextIfChanged -Path $environmentPath -Text (($lines -join "`n") + "`n")

@@ -11,7 +11,7 @@ from taip.mathematical_verification.timetable_verifier import TimetableVerifier
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", action="append", choices=[case.case_id for case in PILOT_CASES])
-    parser.add_argument("--live", action="append", choices=["gemini", "groq", "gemma"],
+    parser.add_argument("--live", action="append", choices=["gemini", "groq", "llama", "gemma"],
                         help="Run the chosen live provider (two API calls per case).")
     args = parser.parse_args()
     cases = [case for case in PILOT_CASES if not args.case or case.case_id in args.case]
@@ -24,7 +24,12 @@ def main() -> int:
 
         runtime = build_runtime(load_provider_configs())
         try:
-            for model_id in dict.fromkeys(args.live):
+            requested = dict.fromkeys(args.live)
+            configured = runtime.workflow.providers.MODEL_IDS
+            unavailable = [model_id for model_id in requested if model_id not in configured]
+            if unavailable:
+                parser.error(f"Unconfigured live model(s): {', '.join(unavailable)}. Configured: {', '.join(configured)}.")
+            for model_id in requested:
                 provider = runtime.workflow.providers.get_provider(model_id)
                 rows = [run_case(case, provider, verifier) for case in cases]
                 report["models"][model_id] = {

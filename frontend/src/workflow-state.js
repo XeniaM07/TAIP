@@ -3,7 +3,14 @@ export function runtimePrompt(runtime) {
 }
 
 export function modelCatalog(runtime, session) {
-  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI', 'qwen-mock': 'Qwen', 'gemma-mock': 'Gemma 4 26B A4B · Google' };
+  const mockLabels = {
+    'gemini-mock': 'Gemini',
+    'groq-llama-mock': 'Groq',
+    'llama-mock': 'Llama 3.3 70B · Cloudflare',
+    'openai-mock': 'OpenAI',
+    'qwen-mock': 'Qwen',
+    'gemma-mock': 'Gemma 4 26B A4B · Google',
+  };
   function displayName(id, label) {
     if (label && label !== id) return label;
     return runtime?.mode === 'mock' && Object.hasOwn(mockLabels, id) ? mockLabels[id] : id;

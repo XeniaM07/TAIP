@@ -89,8 +89,8 @@ Save-TaipLauncherDiagnostics -Docker ([pscustomobject]@{}) -ComposeArguments @('
     def test_saved_diagnostics_respect_utf8_byte_limit_and_preserve_latest_failure(self):
         result = self.exercise(r"""
 function Invoke-TaipDocker { param($Docker,$Arguments,$TimeoutSeconds) [pscustomobject]@{ExitCode=0;StdOut='runtime-current';StdErr=''} }
-$configuration=[pscustomobject]@{Values=@{GROQ_API_KEY='synthetic-groq-private-value'}}
-$output=(([string][char]0x0103)*50000) + "`nlast-native-build-error synthetic-groq-private-value"
+$configuration=[pscustomobject]@{Values=@{GROQ_API_KEY='synthetic-groq-private-value';CLOUDFLARE_API_TOKEN='synthetic-workers-token'}}
+$output=(([string][char]0x0103)*50000) + "`nlast-native-build-error synthetic-groq-private-value synthetic-workers-token"
 Save-TaipLauncherDiagnostics -Docker ([pscustomobject]@{}) -ComposeArguments @('compose') -PrivateDirectory $env:TAIP_TEST_PRIVATE -Configuration $configuration -AdditionalOutput $output
 $path=Join-Path $env:TAIP_TEST_PRIVATE 'launcher.log'
 @{Bytes=([IO.File]::ReadAllBytes($path).Length); Text=[IO.File]::ReadAllText($path)}
@@ -100,6 +100,7 @@ $path=Join-Path $env:TAIP_TEST_PRIVATE 'launcher.log'
         self.assertIn("runtime-current", result["Text"])
         self.assertIn("[redacted]", result["Text"])
         self.assertNotIn("synthetic-groq-private-value", result["Text"])
+        self.assertNotIn("synthetic-workers-token", result["Text"])
         self.assertNotIn("\ufffd", result["Text"])
 
 

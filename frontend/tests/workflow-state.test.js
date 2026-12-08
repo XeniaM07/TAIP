@@ -11,6 +11,14 @@ test('live mode starts empty and runtime catalog supplies IDs and labels', () =>
   assert.deepEqual(modelCatalog({ models: [{ model_id: 'live/model', label: 'Live model' }] }), [{ model_id: 'live/model', label: 'Live model' }]);
 });
 
+test('mock session models keep their historical display names alongside the active Llama', () => {
+  const runtime = { mode: 'mock', models: [{ model_id: 'llama-mock' }] };
+  const previous = session('previous', { 'gemma-mock': {}, 'openai-mock': {}, 'qwen-mock': {} });
+  assert.deepEqual(modelCatalog(runtime, previous).map(model => model.label), [
+    'Llama 3.3 70B · Cloudflare', 'Gemma 4 26B A4B · Google', 'OpenAI', 'Qwen',
+  ]);
+});
+
 test('comparison keeps both Google-hosted models and their public catalog labels', () => {
   const models = [
     { model_id: 'gemini', provider: 'gemini', label: 'Gemini' },

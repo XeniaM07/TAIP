@@ -1,6 +1,6 @@
 # TAIP Live on Cloud Run
 
-The Cloud Run image serves the React frontend and the FastAPI backend at the same HTTPS address. The browser uses the shared demo login. Gemini and Gemma use Google's API and share one credential. GPT-OSS uses Groq's API.
+The Cloud Run image serves the React frontend and the FastAPI backend at the same HTTPS address. The browser uses the shared demo login. Gemini uses Google's API and GPT-OSS uses Groq. The third workspace uses Llama 3.3 70B on Cloudflare Workers AI when its credentials are configured. The two-key profile uses Gemma on Google.
 
 ## Project and secrets
 
@@ -54,6 +54,19 @@ gcloud run deploy taip --project $project --region $region --image $image `
 ```
 
 Removing previous schema flags selects native structured output for Gemini 3.6 Flash and the inline schema for Gemma 4 26B A4B.
+
+## Select Cloudflare Workers AI
+
+Use the 32-character Cloudflare account ID and an API token authorized to run Workers AI on that account. Store the token as `taip-cloudflare-api-token` in Secret Manager, and grant the existing runtime service account `roles/secretmanager.secretAccessor` on that secret. Update the service with the actual account ID and pinned token version.
+
+```powershell
+$cloudflareAccountId = Read-Host 'Cloudflare account ID'
+gcloud run deploy taip --project $project --region $region --image $image `
+  --update-env-vars "CLOUDFLARE_ACCOUNT_ID=$cloudflareAccountId" `
+  --update-secrets 'CLOUDFLARE_API_TOKEN=taip-cloudflare-api-token:1'
+```
+
+The `llama` workspace uses `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. Use `LLAMA_REQUESTS_PER_MINUTE`, `LLAMA_REQUESTS_PER_DAY`, `LLAMA_TOKENS_PER_MINUTE`, `LLAMA_MAX_CONCURRENT` and `LLAMA_WARNING_FRACTION` to set its application limits. The `GEMMA_MODEL` setting can stay configured. To return to Gemma, remove both the Cloudflare token binding and the account ID from the next revision.
 
 ## Check the live application
 

@@ -54,7 +54,7 @@ from taip.orchestration.timetable_execution import InlineAIExecution
 
 logger = logging.getLogger(__name__)
 
-MOCK_MODEL_IDS = ("gemini-mock", "groq-llama-mock", "gemma-mock")
+MOCK_MODEL_IDS = ("gemini-mock", "groq-llama-mock", "llama-mock")
 _MOCK_LEGACY_DEMO_PROMPT = (
     "Demonstrație TAIP cu date explicite: clasa Clasa 1 are 24 de elevi și clasa Clasa 2 are 22 de elevi. "
     "Disciplina este Matematică. Profesorul Profesor 1 predă la Clasa 1, iar Profesorul 2 predă la Clasa 2; "
@@ -317,7 +317,7 @@ class MockProviderFactory(AIProviderFactoryPort):
     MODEL_IDS = MOCK_MODEL_IDS
 
     def get_provider(self, model_id: str) -> MockTimetableProvider:
-        if model_id not in self.MODEL_IDS:
+        if model_id not in self.MODEL_IDS and model_id != "gemma-mock":
             raise KeyError(f"Unknown model '{model_id}'.")
         return MockTimetableProvider(model_id)
 

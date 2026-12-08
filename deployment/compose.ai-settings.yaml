@@ -5,7 +5,6 @@ services:
       TAIP_LIVE_AI: "true"
       GEMINI_MODEL: ${GEMINI_MODEL:?Set the exact Gemini model ID}
       GROQ_MODEL: ${GROQ_MODEL:?Set the exact Groq model ID}
-      GEMMA_MODEL: ${GEMMA_MODEL:?Set the exact Gemma model ID on Google}
       GEMINI_JSON_SCHEMA:
       GROQ_JSON_SCHEMA:
       GEMMA_JSON_SCHEMA:

@@ -75,7 +75,7 @@ The canonical public Protocols are in `src/taip/common/timetable_protocols.py`. 
 | Benchmark | `BenchmarkPort` | `record_run`, `compare`; track extraction/solving times, corrections, valid results, failures; JSON/CSV export may be added by implementation |
 | Orchestration | `OrchestrationPort` | `submit_problem`, `extract_for_model`, `confirm_draft`, `solve_and_verify`, `get_comparison`; per-model sessions and API/UI integration |
 
-The live timetable workflow uses the workspace IDs `gemini` (Gemini on Google), `groq` (GPT-OSS on Groq), and `gemma` (Gemma on Google). Deployment configuration supplies each exact model ID. Gemini and Gemma share a Google credential and application quota. They maintain separate timetable state. The older generic workflow retains its own adapter declarations.
+The live timetable workflow always includes the `gemini` (Google) and `groq` (GPT-OSS on Groq) workspaces. With a configured Workers AI account and token, the third workspace is `llama`, using Cloudflare's Llama 3.3 70B model. With just the Gemini and Groq credentials, the third workspace is `gemma`. In that profile Gemini and Gemma share a Google credential and application quota. Each workspace maintains its own timetable state. The older generic workflow retains its own adapter declarations.
 
 The timetable benchmark implementation provides session-bound
 `record_extraction`, `record_edit`, `record_solution`, `record_verification`,

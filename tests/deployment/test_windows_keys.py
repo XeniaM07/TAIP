@@ -347,6 +347,39 @@ class WindowsKeyTests(unittest.TestCase):
             self.assertEqual((key_dir / "groq-api-key.txt").read_text(), KEY_VALUES["GROQ_API_KEY"])
         self.assertEqual(retired_key.read_text(), "synthetic-retired-secret")
 
+    def test_optional_workers_ai_pair_writes_only_token_path_and_rotates_fingerprint(self):
+        account = "a" * 32
+        token = "synthetic-workers-token"
+        values = {**KEY_VALUES, "CLOUDFLARE_ACCOUNT_ID": account, "CLOUDFLARE_API_TOKEN": token}
+        self.write_keys(values)
+        first = self.run_module()
+        self.assertEqual(first["Mode"], "live")
+        env_file = self.private / "providers.env"
+        self.assertEqual(self.write_provider_files(), {"Path": str(env_file)})
+        contents = env_file.read_text(encoding="utf-8")
+        self.assertIn("CLOUDFLARE_API_TOKEN_FILE=", contents)
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID=" + account, contents)
+        self.assertNotIn("GEMMA_MODEL=", contents)
+        self.assertNotIn(token, contents)
+        self.assertEqual((self.private / "provider-keys" / "cloudflare-api-token.txt").read_text(), token)
+        self.write_keys({**values, "GEMMA_MODEL": "inactive-model"})
+        self.assertEqual(self.run_module()["Fingerprint"], first["Fingerprint"])
+        self.write_keys({**values, "CLOUDFLARE_API_TOKEN": "synthetic-rotated-token"})
+        self.assertNotEqual(self.run_module()["Fingerprint"], first["Fingerprint"])
+        self.write_keys(KEY_VALUES)
+        self.assertEqual(self.write_provider_files(), {"Path": str(env_file)})
+        self.assertNotIn("CLOUDFLARE_", env_file.read_text(encoding="utf-8"))
+
+    def test_incomplete_or_invalid_workers_ai_pair_names_the_bad_field(self):
+        for values, missing in (
+            ({"CLOUDFLARE_API_TOKEN": "synthetic-opaque"}, "CLOUDFLARE_ACCOUNT_ID"),
+            ({"CLOUDFLARE_ACCOUNT_ID": "b" * 32}, "CLOUDFLARE_API_TOKEN"),
+            ({"CLOUDFLARE_ACCOUNT_ID": "invalid", "CLOUDFLARE_API_TOKEN": "synthetic-opaque"}, "CLOUDFLARE_ACCOUNT_ID"),
+        ):
+            with self.subTest(field=missing):
+                self.write_keys({**KEY_VALUES, **values})
+                self.assert_safe_error(self.run_module(), field=missing, forbidden=("synthetic-opaque",))
+
 
 if __name__ == "__main__":
     unittest.main()

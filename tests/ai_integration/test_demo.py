@@ -40,7 +40,8 @@ class DemoTests(unittest.TestCase):
         self.demo = import_module(name)
 
     def config(self, kind):
-        return ProviderConfig(kind.value, kind, "requested-exact-model", "fake-private-key")
+        return ProviderConfig(kind.value, kind, "requested-exact-model", "fake-private-key",
+                              account_id="0" * 32 if kind is ProviderKind.CLOUDFLARE else None)
 
     def assert_safe_report(self, report):
         text = json.dumps(report, ensure_ascii=False, allow_nan=False)

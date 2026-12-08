@@ -47,7 +47,7 @@ class LiveAIComposeTests(unittest.TestCase):
         for workspace in WORKSPACES:
             self.environment[workspace + "_MODEL"] = "vendor/exact-" + workspace.lower()
 
-    def render(self, stack, *, live=True, environment=None, extra_env_file=None):
+    def render(self, stack, *, live=True, cloudflare=False, environment=None, extra_env_file=None):
         command = [DOCKER, "compose", "--project-directory", str(REPOSITORY)]
         if stack == "public":
             command.extend(("--env-file", str(self.public_env)))
@@ -58,7 +58,8 @@ class LiveAIComposeTests(unittest.TestCase):
             command.extend(("--env-file", str(extra_env_file)))
         command.extend(("-f", str(REPOSITORY / ("compose.public.yaml" if stack == "public" else "compose.yaml"))))
         if live:
-            command.extend(("-f", str(REPOSITORY / ("compose.public.ai.yaml" if stack == "public" else "compose.local.ai.yaml"))))
+            profile = "cloudflare" if cloudflare else "ai"
+            command.extend(("-f", str(REPOSITORY / f"compose.{stack}.{profile}.yaml")))
         command.extend(("config", "--format", "json"))
         return subprocess.run(command, env=dict(self.environment if environment is None else environment),
                               capture_output=True, text=True, check=False, timeout=30)
@@ -153,6 +154,34 @@ class LiveAIComposeTests(unittest.TestCase):
                 config = self.config(stack, live=False)
                 self.assertEqual(config["services"][service]["environment"]["TAIP_LIVE_AI"], "false")
                 self.assertTrue(all(not name.endswith("_api_key") for name in config.get("secrets", {})))
+
+    def test_cloudflare_stacks_mount_one_additional_backend_only_secret(self):
+        token = self.base / "workers-ai-token"
+        token.write_text("synthetic-workers-token", encoding="utf-8")
+        environment = {**self.environment, "CLOUDFLARE_ACCOUNT_ID": "a" * 32,
+                       "CLOUDFLARE_API_TOKEN_FILE": str(token), "LLAMA_REQUESTS_PER_DAY": "10",
+                       "LLAMA_JSON_SCHEMA": "false"}
+        environment.pop("GEMMA_MODEL")
+        for stack, backend in (("public", "core"), ("local", "api")):
+            with self.subTest(stack=stack):
+                config = self.config(stack, cloudflare=True, environment=environment)
+                services = config["services"]
+                settings = services[backend]["environment"]
+                self.assertEqual(settings["CLOUDFLARE_ACCOUNT_ID"], "a" * 32)
+                self.assertEqual(settings["CLOUDFLARE_API_TOKEN_FILE"], "/run/secrets/cloudflare_api_token")
+                self.assertEqual(settings["LLAMA_REQUESTS_PER_DAY"], "10")
+                self.assertEqual(settings["LLAMA_JSON_SCHEMA"], "false")
+                self.assertNotIn("CLOUDFLARE_API_TOKEN", settings)
+                self.assertEqual(Path(config["secrets"]["cloudflare_api_token"]["file"]), token)
+                for name, service in services.items():
+                    mounts = {entry["source"] for entry in service.get("secrets", [])}
+                    self.assertEqual("cloudflare_api_token" in mounts, name == backend)
+                self.assertNotIn("synthetic-workers-token", json.dumps(config))
+                for field in ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN_FILE"):
+                    incomplete = {key: value for key, value in environment.items() if key != field}
+                    result = self.render(stack, cloudflare=True, environment=incomplete)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(field, result.stderr)
 
 
 if __name__ == "__main__":

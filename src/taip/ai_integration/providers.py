@@ -227,7 +227,7 @@ class TimetableAIAdapter(ABC):
                 _raise_envelope_error(envelope["error"])
             return envelope
         except AIProviderError as error:
-            if error.code == "rate_limit":
+            if error.code == "rate_limit" or (error.code == "model_overloaded" and error.status_code == 429):
                 cooldown = 60.0 if error.retry_after_seconds is None else error.retry_after_seconds
             elif error.code in ("provider_unavailable", "model_overloaded"):
                 cooldown = error.retry_after_seconds
@@ -302,16 +302,20 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
     __slots__ = ()
     _endpoint: str
 
+    _max_tokens_field = "max_completion_tokens"
+
+    def _output_format(self, schema: dict[str, object] | None) -> dict[str, object]:
+        if schema is None:
+            return {"type": "json_object"}
+        provider_schema = groq_response_schema(schema) if self._provider_kind is ProviderKind.GROQ else schema
+        return {"type": "json_schema", "json_schema": {
+            "name": "timetable_response", "strict": True, "schema": provider_schema,
+        }}
+
     def _request(
         self, messages: PromptMessages, schema: dict[str, object] | None,
         max_output_tokens: int,
     ) -> ProviderCompletion:
-        output_format: dict[str, object] = {"type": "json_object"}
-        if schema is not None:
-            provider_schema = groq_response_schema(schema) if self._provider_kind is ProviderKind.GROQ else schema
-            output_format = {"type": "json_schema", "json_schema": {
-                "name": "timetable_response", "strict": True, "schema": provider_schema,
-            }}
         body: dict[str, object] = {
             "model": self._config.api_model_id,
             "messages": [
@@ -319,8 +323,8 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
                 {"role": "user", "content": messages.user},
             ],
             "stream": False,
-            "max_completion_tokens": max_output_tokens,
-            "response_format": output_format,
+            self._max_tokens_field: max_output_tokens,
+            "response_format": self._output_format(schema),
         }
         if self._provider_kind is ProviderKind.OPENAI:
             if self._config.api_model_id == "gpt-6-luna":
@@ -329,10 +333,10 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
             body["store"] = False
         else:
             body["temperature"] = self._config.temperature
-            if self._config.api_model_id in GROQ_GPT_OSS_MODELS:
+            if self._provider_kind is ProviderKind.GROQ and self._config.api_model_id in GROQ_GPT_OSS_MODELS:
                 body["reasoning_effort"] = "low"
                 body["include_reasoning"] = False
-            elif self._config.api_model_id == GROQ_QWEN_MODEL:
+            elif self._provider_kind is ProviderKind.GROQ and self._config.api_model_id == GROQ_QWEN_MODEL:
                 body["reasoning_effort"] = "none"
         envelope = self._post(self._endpoint, {
             "Authorization": f"Bearer {self._config.api_key}", "Content-Type": "application/json",
@@ -373,3 +377,18 @@ class OpenAITimetableAdapter(_ChatTimetableAdapter):
     __slots__ = ()
     _provider_kind = ProviderKind.OPENAI
     _endpoint = "https://api.openai.com/v1/chat/completions"
+
+
+class CloudflareTimetableAdapter(_ChatTimetableAdapter):
+    __slots__ = ()
+    _provider_kind = ProviderKind.CLOUDFLARE
+    _max_tokens_field = "max_tokens"
+
+    @property
+    def _endpoint(self) -> str:
+        return f"https://api.cloudflare.com/client/v4/accounts/{self._config.account_id}/ai/v1/chat/completions"
+
+    def _output_format(self, schema: dict[str, object] | None) -> dict[str, object]:
+        if schema is None:
+            return {"type": "json_object"}
+        return {"type": "json_schema", "json_schema": schema}

@@ -67,6 +67,7 @@ class QuotaSettlementTests(unittest.TestCase):
 
     def config(self, kind=ProviderKind.GROQ):
         return ProviderConfig(kind.value, kind, "vendor-model", f"fake-key-{uuid4().hex}",
+                              account_id=uuid4().hex if kind is ProviderKind.CLOUDFLARE else None,
                               rate_limits=self.policy)
 
     def invoke(self, provider, operation):

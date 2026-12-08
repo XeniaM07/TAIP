@@ -1,0 +1,14 @@
+# Live Workers AI profile: use with compose.public.yaml.
+services:
+  core:
+    extends:
+      file: deployment/compose.cloudflare-settings.yaml
+      service: cloudflare-providers
+
+secrets:
+  gemini_api_key:
+    file: ${GEMINI_API_KEY_FILE:?Set an external private Gemini key file path}
+  groq_api_key:
+    file: ${GROQ_API_KEY_FILE:?Set an external private Groq key file path}
+  cloudflare_api_token:
+    file: ${CLOUDFLARE_API_TOKEN_FILE:?Set an external private Workers AI token file path}

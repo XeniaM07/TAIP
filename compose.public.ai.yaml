@@ -6,6 +6,8 @@ services:
     extends:
       file: deployment/compose.ai-settings.yaml
       service: live-providers
+    environment:
+      GEMMA_MODEL: ${GEMMA_MODEL:?Set the exact Gemma model ID on Google}
 
 secrets:
   gemini_api_key:
