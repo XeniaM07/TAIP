@@ -5,13 +5,12 @@ services:
       TAIP_LIVE_AI: "true"
       GEMINI_MODEL: ${GEMINI_MODEL:?Set the exact Gemini model ID}
       GROQ_MODEL: ${GROQ_MODEL:?Set the exact Groq model ID}
-      OPENAI_MODEL: ${OPENAI_MODEL:?Set the exact OpenAI model ID}
+      QWEN_MODEL: ${QWEN_MODEL:?Set the exact Qwen model ID on Groq}
       GEMINI_JSON_SCHEMA: "${GEMINI_JSON_SCHEMA:-false}"
       GROQ_JSON_SCHEMA:
-      OPENAI_JSON_SCHEMA:
+      QWEN_JSON_SCHEMA:
       GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
       GROQ_API_KEY_FILE: /run/secrets/groq_api_key
-      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       # An unset entry inherits the application default. An explicit value reaches the backend.
       TAIP_AI_TIMEOUT_SECONDS:
       TAIP_AI_MAX_OUTPUT_TOKENS:
@@ -30,12 +29,17 @@ services:
       GROQ_TOKENS_PER_MINUTE:
       GROQ_MAX_CONCURRENT:
       GROQ_WARNING_FRACTION:
+      QWEN_REQUESTS_PER_MINUTE:
+      QWEN_REQUESTS_PER_DAY:
+      QWEN_TOKENS_PER_MINUTE:
+      QWEN_MAX_CONCURRENT:
+      QWEN_WARNING_FRACTION:
+      # Existing third-provider quota settings remain effective during upgrades.
       OPENAI_REQUESTS_PER_MINUTE:
       OPENAI_REQUESTS_PER_DAY:
       OPENAI_TOKENS_PER_MINUTE:
       OPENAI_MAX_CONCURRENT:
       OPENAI_WARNING_FRACTION:
-      # Existing third-provider quota settings remain effective during upgrades.
       OPENROUTER_REQUESTS_PER_MINUTE:
       OPENROUTER_REQUESTS_PER_DAY:
       OPENROUTER_TOKENS_PER_MINUTE:
@@ -44,4 +48,3 @@ services:
     secrets:
       - gemini_api_key
       - groq_api_key
-      - openai_api_key

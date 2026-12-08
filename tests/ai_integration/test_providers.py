@@ -1,6 +1,7 @@
 """Offline wire-contract checks for the three real timetable adapters."""
 
 from importlib import import_module, util
+from dataclasses import replace
 import json
 import unittest
 
@@ -167,6 +168,87 @@ class TimetableProviderTests(unittest.TestCase):
                     self.assertEqual(body["response_format"]["type"], "json_schema")
                     self.assertIs(body["response_format"]["json_schema"]["strict"], True)
                     self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
+
+    def test_qwen_uses_shared_groq_header_native_schema_and_a_bounded_completion(self):
+        from taip.ai_integration.config import load_provider_configs
+        from taip.ai_integration.factory import AIProviderFactory
+        from tests.ai_integration.test_config import provider_environment
+
+        for configured, expected in ((8192, 4096), (2048, 2048)):
+            with self.subTest(max_output_tokens=configured):
+                environment = provider_environment() | {
+                    "GROQ_MODEL": "openai/gpt-oss-120b", "TAIP_AI_MAX_OUTPUT_TOKENS": str(configured),
+                }
+                transport = RecordingTransport(completion(ProviderKind.GROQ))
+                factory = AIProviderFactory(load_provider_configs(environment), transport=transport)
+                result = factory.get_provider("qwen").extract(OriginalProblem("p", "One class."))
+                self.assertEqual(result.model_id, "qwen")
+                request = transport.requests[0]
+                self.assertEqual(request["url"], "https://api.groq.com/openai/v1/chat/completions")
+                self.assertEqual(request["headers"]["Authorization"], "Bearer fake-groq-secret")
+                body = request["body"]
+                self.assertEqual(body["model"], "qwen/qwen3.8-27b")
+                self.assertEqual(body["reasoning_effort"], "none")
+                self.assertEqual(body["max_completion_tokens"], expected)
+                self.assertIs(body["response_format"]["json_schema"]["strict"], True)
+                self.assertEqual(factory.quota_status("groq"), factory.quota_status("qwen"))
+                self.assertEqual(factory.quota_status("groq").requests_in_day, 1)
+                catalog = factory.model_catalog()
+                self.assertEqual([model["label"] for model in catalog[1:]], ["GPT-OSS 120B · Groq", "Qwen 3.8 27B · Groq"])
+                self.assertEqual(catalog[-1]["provider"], "groq")
+
+    def test_qwen_solve_budget_tracks_assignments_and_ids_within_the_free_output_limit(self):
+        from taip.ai_integration.rate_limits import RateLimiter
+        from taip.ai_integration.request_guard import measure_request
+        from taip.common.timetable_contracts import Room, TeachingRequirement, TimeSlot, Weekday
+
+        class MeasuringLimiter(RateLimiter):
+            def __init__(self):
+                super().__init__()
+                self.estimates = []
+
+            def acquire(self, key, **options):
+                self.estimates.append(options["estimated_tokens"])
+                return super().acquire(key, **options)
+
+        kind = ProviderKind.GROQ
+        config = ProviderConfig("qwen", kind, "qwen/qwen3.8-27b", "local-key", max_output_tokens=4096,
+                                use_json_schema=True)
+        complex_data = TimetableData(
+            rooms=(Room("bio-lab", "Biology Lab"),),
+            time_slots=tuple(TimeSlot(f"slot-{i}", Weekday.MONDAY, i + 1) for i in range(9)),
+            requirements=tuple(TeachingRequirement(f"req-bio-{i}", f"c{i}", "biology", f"t{i}", 3)
+                               for i in range(6)),
+        )
+        small_data = replace(complex_data, requirements=complex_data.requirements[:1])
+        medium_data = replace(complex_data, requirements=complex_data.requirements[:3])
+        long_ids = replace(medium_data, rooms=(Room("ș" * 100, "Biology Lab"),))
+        shapes = (complex_data, small_data, medium_data, long_ids)
+        transport = RecordingTransport(*(completion(kind, '{"assignments":[]}') for _ in shapes))
+        records, limiter = [], MeasuringLimiter()
+        adapter = self.providers.GroqTimetableAdapter(config, transport, observer=records.append, limiter=limiter)
+        for data in shapes:
+            adapter.solve(replace(self.snapshot(kind), data=data, model_id="qwen"))
+        for request, invocation, estimated in zip(transport.requests, records, limiter.estimates, strict=True):
+            body = request["body"]
+            budget = body["max_completion_tokens"]
+            self.assertEqual(body["reasoning_effort"], "none")
+            self.assertNotIn("reasoning_format", body)
+            self.assertEqual(invocation.generation_parameters.max_output_tokens, budget)
+            self.assertEqual(estimated, measure_request(body, max_bytes=config.max_request_bytes) + budget + 128)
+        complex_body, small_body, medium_body, long_body = [request["body"] for request in transport.requests]
+        self.assertEqual(complex_body["max_completion_tokens"], 1000)
+        self.assertEqual(small_body["max_completion_tokens"], 512)
+        self.assertTrue(512 < medium_body["max_completion_tokens"] < 1000)
+        self.assertEqual(long_body["max_completion_tokens"], 1000)
+
+        bounded = RecordingTransport(completion(kind, '{"assignments":[]}', finish="length"))
+        adapter = self.providers.GroqTimetableAdapter(replace(config, max_output_tokens=300), bounded)
+        with self.assertRaises(self.error) as caught:
+            adapter.solve(replace(self.snapshot(kind), data=long_ids, model_id="qwen"))
+        self.assertEqual(caught.exception.code, "output_truncated")
+        self.assertEqual(len(bounded.requests), 1)
+        self.assertEqual(bounded.requests[0]["body"]["max_completion_tokens"], 300)
 
     def test_schema_mode_is_explicit_and_never_silently_downgraded(self):
         from taip.ai_integration.response_schema import extraction_json_schema, groq_response_schema

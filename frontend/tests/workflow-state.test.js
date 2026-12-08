@@ -11,6 +11,18 @@ test('live mode starts empty and runtime catalog supplies IDs and labels', () =>
   assert.deepEqual(modelCatalog({ models: [{ model_id: 'live/model', label: 'Live model' }] }), [{ model_id: 'live/model', label: 'Live model' }]);
 });
 
+test('comparison keeps both Groq-hosted models and their public catalog labels', () => {
+  const models = [
+    { model_id: 'groq', provider: 'groq', label: 'GPT-OSS 120B · Groq' },
+    { model_id: 'qwen', provider: 'groq', label: 'Qwen 3.8 27B · Groq' },
+  ];
+  const state = session('s', { groq: { status: 'DRAFT' }, qwen: { status: 'COMPLETED' } });
+  const result = comparisonRows(modelCatalog({ mode: 'live', models }, state), state, {});
+  assert.deepEqual(result.map(({ label, status }) => [label, status]), [
+    ['GPT-OSS 120B · Groq', 'DRAFT'], ['Qwen 3.8 27B · Groq', 'COMPLETED'],
+  ]);
+});
+
 test('editor text survives model changes and is isolated from a new session', () => {
   const first = session('first', { a: draft('A'), b: draft('B') });
   let editors = reconcileEditors({}, first);
@@ -140,9 +152,9 @@ test('both the failure delay and model cooldown expire before another provider r
   assert.equal(remainingCooldown({}, { cooldownReceivedAt: 2000, now: 1000 }), 0);
 });
 
-test('failure feedback identifies exhausted OpenAI credits and transient service errors safely', () => {
+test('failure feedback identifies account credit, spending and transient service errors safely', () => {
   assert.match(failureMessage({ code: 'credit_balance_exhausted' }), /no prepaid credits/);
-  assert.match(failureMessage({ code: 'spend_limit_exceeded' }), /API spend limit/);
+  assert.match(failureMessage({ code: 'spend_limit_exceeded' }), /spending limit/);
   assert.doesNotMatch(failureMessage({ code: 'quota_exceeded' }), /credits|OpenAI/);
   assert.match(failureMessage({ code: 'provider_unavailable' }), /temporarily unavailable/);
   assert.doesNotMatch(failureMessage({ code: 'unknown', message: 'private vendor detail' }), /private vendor/);

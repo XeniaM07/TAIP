@@ -103,7 +103,7 @@ function Get-TaipLaunchConfiguration {
     $configuration = Get-TaipKeyConfiguration -DesktopDirectory $DesktopDirectory
     if ($configuration.Mode -eq 'missing') {
         New-TaipKeyTemplate -Path $configuration.Path
-        Write-Host 'A file named keys was created on your Desktop. Fill the three API keys for real AI; leave them blank for the demo. Model overrides are optional.'
+        Write-Host 'A file named keys was created on your Desktop. Fill the Gemini and Groq API keys for real AI; leave them blank for the demo. Model overrides are optional.'
         if ($Interactive) {
             Start-Process -FilePath 'notepad.exe' -ArgumentList (ConvertTo-TaipWindowsArgument $configuration.Path) -WindowStyle Normal | Out-Null
             [void](Read-Host 'Save and close the keys file, then press Enter here')
@@ -111,7 +111,7 @@ function Get-TaipLaunchConfiguration {
         $configuration = Get-TaipKeyConfiguration -DesktopDirectory $DesktopDirectory
     }
     if ($RequestedMode -eq 'Live' -and $configuration.Mode -ne 'live') {
-        throw 'Live AI requires all three API keys in the Desktop keys file. Exact model overrides are optional.'
+        throw 'Live AI requires the Gemini and Groq API keys in the Desktop keys file. Exact model overrides are optional.'
     }
     return $configuration
 }
@@ -250,7 +250,7 @@ function Save-TaipLauncherDiagnostics {
             $text += "`nContainer diagnostics were unavailable."
         }
         if ($Configuration -and $Configuration.Values) {
-            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY')) {
+            foreach ($name in @('GEMINI_API_KEY', 'GROQ_API_KEY')) {
                 $value = [string]$Configuration.Values[$name]
                 if ($value) { $text = $text.Replace($value, '[redacted]') }
             }

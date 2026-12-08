@@ -3,7 +3,7 @@ export function runtimePrompt(runtime) {
 }
 
 export function modelCatalog(runtime, session) {
-  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI' };
+  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI', 'qwen-mock': 'Qwen' };
   function displayName(id, label) {
     if (label && label !== id) return label;
     return runtime?.mode === 'mock' && Object.hasOwn(mockLabels, id) ? mockLabels[id] : id;
@@ -66,8 +66,8 @@ const failureMessages = {
   permission_denied: 'This account cannot access the selected model.',
   model_unavailable: 'The configured model is unavailable.',
   quota_exceeded: 'The provider account has reached its quota. Check the account’s usage limits.',
-  credit_balance_exhausted: 'The OpenAI API account has no prepaid credits. Add credits to resume.',
-  spend_limit_exceeded: 'The OpenAI API spend limit has been reached. Check the project’s billing limits.',
+  credit_balance_exhausted: 'The provider account has no prepaid credits. Add credits to resume.',
+  spend_limit_exceeded: 'The provider account has reached its spending limit. Check the project’s billing limits.',
   request_budget_exceeded: 'The request exceeds the token budget.',
   invalid_json: 'The model returned invalid JSON.',
   invalid_schema: 'The model’s response does not match the timetable format.',

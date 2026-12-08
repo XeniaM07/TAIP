@@ -2,8 +2,8 @@
 
 function Get-TaipProviderFieldNames {
     return @(
-        'GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY',
-        'GEMINI_MODEL', 'GROQ_MODEL', 'OPENAI_MODEL'
+        'GEMINI_API_KEY', 'GROQ_API_KEY',
+        'GEMINI_MODEL', 'GROQ_MODEL', 'QWEN_MODEL'
     )
 }
 
@@ -12,7 +12,7 @@ function Get-TaipProviderModelDefaults {
     return @{
         GEMINI_MODEL = 'gemini-3.5-flash-lite'
         GROQ_MODEL = 'openai/gpt-oss-120b'
-        OPENAI_MODEL = 'gpt-6-luna'
+        QWEN_MODEL = 'qwen/qwen3.8-27b'
     }
 }
 
@@ -105,7 +105,7 @@ function Get-TaipKeyConfiguration {
         $separator = $trimmed.IndexOf('=')
         if ($separator -le 0) { throw 'Invalid Desktop keys line. Use NAME=value.' }
         $name = $trimmed.Substring(0, $separator).Trim()
-        $retiredField = $name -cin @('OPENROUTER_API_KEY', 'OPENROUTER_MODEL')
+        $retiredField = $name -cin @('OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENAI_API_KEY', 'OPENAI_MODEL')
         if ($name -cne 'MODE' -and $fields -cnotcontains $name -and -not $retiredField) {
             throw 'The Desktop keys file contains an unknown field.'
         }
@@ -120,7 +120,7 @@ function Get-TaipKeyConfiguration {
         }
         if ($retiredField) {
             # Recognize an older live file while keeping its credential out of the active configuration.
-            if ($name -ceq 'OPENROUTER_API_KEY' -and $value.Length -gt 0) { $hasRetiredKey = $true }
+            if ($name.EndsWith('_API_KEY') -and $value.Length -gt 0) { $hasRetiredKey = $true }
             continue
         }
         if ($name -ceq 'MODE') {
@@ -148,7 +148,7 @@ function Get-TaipKeyConfiguration {
             }
         }
         elseif ($requestedMode -eq 'live' -or $present.Count -gt 0 -or $hasRetiredKey) {
-            throw ('Complete all three provider API keys or set MODE=mock. Missing fields: ' + ($missing -join ', ') + '.')
+            throw ('Complete the Gemini and Groq API keys or set MODE=mock. Missing fields: ' + ($missing -join ', ') + '.')
         }
     }
     return [PSCustomObject]@{
@@ -164,16 +164,16 @@ function New-TaipKeyTemplate {
     $defaults = Get-TaipProviderModelDefaults
     $text = @(
         '# TrustTable provider configuration: keep this file private.',
-        '# Leave the three keys blank for mock mode, or fill all three for live mode.',
-        '# Optional MODE=mock forces mock mode; MODE=live requires all three keys.',
+        '# Leave both keys blank for mock mode, or fill both for live mode.',
+        '# Optional MODE=mock forces mock mode; MODE=live requires both keys.',
         '# Live requests may incur provider charges. Startup never performs generation.',
-        'GEMINI_API_KEY=', 'GROQ_API_KEY=', 'OPENAI_API_KEY=',
+        'GEMINI_API_KEY=', 'GROQ_API_KEY=',
         '',
         '# Optional model overrides; uncomment a line to change its project default.',
         '# Availability and pricing depend on your provider accounts.',
         ('# GEMINI_MODEL=' + $defaults['GEMINI_MODEL']),
         ('# GROQ_MODEL=' + $defaults['GROQ_MODEL']),
-        ('# OPENAI_MODEL=' + $defaults['OPENAI_MODEL']), ''
+        ('# QWEN_MODEL=' + $defaults['QWEN_MODEL']), ''
     ) -join "`n"
     $encoding = New-Object System.Text.UTF8Encoding($false, $true)
     $stream = $null
@@ -254,19 +254,21 @@ function Write-TaipProviderConfiguration {
     # Keep operator limits when refreshing generated model IDs and secret file paths.
     if ([System.IO.File]::Exists($environmentPath)) {
         $globalControl = 'TAIP_AI_(?:TIMEOUT_SECONDS|TEMPERATURE|MAX_(?:OUTPUT_TOKENS|RESPONSE_BYTES|PROMPT_BYTES|INPUT_BYTES|REQUEST_BYTES))'
-        $providerQuota = '(?:GEMINI|GROQ|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
-        $providerSchema = '(?:GEMINI|GROQ|OPENAI)_JSON_SCHEMA'
+        $providerQuota = '(?:GEMINI|GROQ|QWEN|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
+        $providerSchema = '(?:GEMINI|GROQ|QWEN)_JSON_SCHEMA'
         foreach ($line in [System.IO.File]::ReadLines($environmentPath)) {
             if ($line -cmatch "^\s*(?:export\s+)?(?:$globalControl|$providerQuota|$providerSchema)\s*=") {
                 $lines += $line
             }
         }
     }
-    foreach ($provider in @('GEMINI', 'GROQ', 'OPENAI')) {
+    foreach ($provider in @('GEMINI', 'GROQ')) {
         $keyPath = [System.IO.Path]::Combine($keyDirectory, $provider.ToLowerInvariant() + '-api-key.txt')
         Write-TaipPrivateTextIfChanged -Path $keyPath -Text $Configuration.Values[$provider + '_API_KEY']
         $lines += $provider + '_API_KEY_FILE=' + (ConvertTo-TaipProviderDotenvValue -Value $keyPath.Replace('\', '/'))
-        $lines += $provider + '_MODEL=' + (ConvertTo-TaipProviderDotenvValue -Value $Configuration.Values[$provider + '_MODEL'])
+    }
+    foreach ($name in (Get-TaipProviderFieldNames | Where-Object { $_.EndsWith('_MODEL') })) {
+        $lines += $name + '=' + (ConvertTo-TaipProviderDotenvValue -Value $Configuration.Values[$name])
     }
     Write-TaipPrivateTextIfChanged -Path $environmentPath -Text (($lines -join "`n") + "`n")
     return $environmentPath

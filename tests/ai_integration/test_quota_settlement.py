@@ -13,7 +13,7 @@ from redis.exceptions import ConnectionError
 from taip.ai_integration.config import ProviderConfig, ProviderKind, provider_quota_key
 from taip.ai_integration.errors import AIProviderError, AIResponseError
 from taip.ai_integration.factory import AIProviderFactory
-from taip.ai_integration.rate_limits import RateLimitPolicy
+from taip.ai_integration.rate_limits import RateLimiter, RateLimitPolicy
 from taip.ai_integration.settlement import SettlementCoordinator
 from taip.common.timetable_contracts import OriginalProblem, TimetableData, TimetableProblemSnapshot
 from taip.deployment.redis_limits import RedisRateLimiter
@@ -41,6 +41,19 @@ class AmbiguousFinishClient:
             self.reject_finish = True
             raise ConnectionError("redis://private-user:private-password@private-host")
         return result
+
+
+class WaitingLimiter(RateLimiter):
+    def __init__(self):
+        super().__init__()
+        self.entered, self.release = Event(), Event()
+
+    def acquire(self, key, **options):
+        if options["model_id"] == "groq":
+            self.entered.set()
+            if not self.release.wait(5):
+                raise TimeoutError("Admission barrier was not released")
+        return super().acquire(key, **options)
 
 
 class QuotaSettlementTests(unittest.TestCase):
@@ -241,6 +254,53 @@ class QuotaSettlementTests(unittest.TestCase):
         self.assertEqual(self.limiter.snapshot(provider_quota_key(config)).requests_in_day, 1)
         self.backend.reject_finish = False
         self.invoke(first, "extract")
+
+    def test_two_models_can_share_a_credential_during_slow_healthy_admission(self):
+        limiter, second_started = WaitingLimiter(), Event()
+        groq = self.config()
+        qwen = replace(groq, model_id="qwen", api_model_id="qwen/qwen3.8-27b")
+        transport = RecordingTransport(completion(ProviderKind.GROQ), completion(ProviderKind.GROQ))
+        factory = AIProviderFactory((groq, qwen), transport=transport, limiter=limiter)
+
+        def qwen_call():
+            second_started.set()
+            return self.invoke(factory.get_provider("qwen"), "extract")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.invoke, factory.get_provider("groq"), "extract")
+            try:
+                self.assertTrue(limiter.entered.wait(3))
+                second = pool.submit(qwen_call)
+                self.assertTrue(second_started.wait(3))
+                with self.assertRaises(TimeoutError):
+                    second.result(timeout=0.1)
+            finally:
+                limiter.release.set()
+            self.assertEqual(first.result(timeout=3).model_id, "groq")
+            self.assertEqual(second.result(timeout=3).model_id, "qwen")
+        self.assertEqual(factory.quota_status("groq").requests_in_day, 2)
+
+    def test_stalled_shared_admission_times_out_before_second_vendor_call(self):
+        groq = self.config()
+        qwen = replace(groq, model_id="qwen", api_model_id="qwen/qwen3.8-27b")
+        transport = RecordingTransport(completion(ProviderKind.GROQ))
+        limiter = WaitingLimiter()
+        factory = AIProviderFactory((groq, qwen), transport=transport, limiter=limiter)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.invoke, factory.get_provider("groq"), "extract")
+            try:
+                self.assertTrue(limiter.entered.wait(3))
+                second = pool.submit(self.invoke, factory.get_provider("qwen"), "extract")
+                with self.assertRaises(AIProviderError) as caught:
+                    second.result(timeout=3)
+                self.assertEqual(caught.exception.code, "admission_unavailable")
+                self.assertEqual(caught.exception.retry_after_seconds, 1)
+                self.assertEqual(transport.requests, [])
+            finally:
+                limiter.release.set()
+            self.assertEqual(first.result(timeout=3).model_id, "groq")
+        self.assertEqual(len(transport.requests), 1)
 
     def test_unrelated_credential_progresses_while_another_settlement_waits_for_redis(self):
         entered, release = Event(), Event()

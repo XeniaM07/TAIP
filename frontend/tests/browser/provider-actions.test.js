@@ -13,10 +13,10 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
 
-  const names = { gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI' };
+  const names = { gemini: 'Gemini', groq: 'GPT-OSS 120B · Groq', qwen: 'Qwen 3.8 27B · Groq' };
   const models = Object.fromEntries(Object.keys(names).map(id => [id, { status: 'PENDING' }]));
   const session = { session_id: 'test-session', models, problem: { prompt: 'Timetable' } };
-  const cooldown = { openai: 60 };
+  const cooldown = { qwen: 60 };
   const extractions = [];
   let runtimeReads = 0;
   let geminiRequests = 0;
@@ -25,7 +25,7 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
     if (path === '/api/runtime') {
       runtimeReads++;
       return route.fulfill({ json: { mode: 'live', models: Object.entries(names).map(([id, label]) => ({
-        model_id: id, provider: id, label, quota: { cooldown_seconds: cooldown[id] || 0 },
+        model_id: id, provider: id === 'qwen' ? 'groq' : id, label, quota: { cooldown_seconds: cooldown[id] || 0 },
       })) } });
     }
     if (path === '/api/sessions') return route.fulfill({ json: session });
@@ -43,9 +43,9 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
           if (geminiRequests === 3) models[id] = { status: 'DRAFT', draft: { data: {} }, proposal: { proposal_id: 'p' } };
         } else if (id === 'groq') {
           models[id] = { status: 'DRAFT', draft: { data: {} }, proposal: { proposal_id: 'g' } };
-          cooldown.openai = 0;
+          cooldown.qwen = 0;
         } else {
-          models[id] = { status: 'FAILED', failure: { code: 'credit_balance_exhausted', retryable: false } };
+          models[id] = { status: 'FAILED', failure: { code: 'request_budget_exceeded', retryable: false } };
         }
       }
       return route.fulfill({ json: session });
@@ -69,7 +69,7 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   assert.equal(runtimeReads, initialReads);
 
   const extract = page.getByRole('button', { name: 'Extract requirements', exact: true });
-  await select.selectOption('openai');
+  await select.selectOption('qwen');
   assert.equal(await extract.isDisabled(), true);
   await select.selectOption('gemini');
   await extract.click();
@@ -77,9 +77,9 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   await page.getByRole('button', { name: 'Extract pending models (1)' }).click();
   assert.deepEqual(extractions, [['gemini'], ['groq']]);
 
-  await select.selectOption('openai');
+  await select.selectOption('qwen');
   await extract.click();
-  await page.locator('.studio-toast.is-error').getByText(/OpenAI:.*credits/).waitFor();
+  await page.locator('.studio-toast.is-error').getByText(/Qwen 3.8 27B.*token budget/).waitFor();
   assert.equal(await page.getByRole('button', { name: /Extract (pending|for all) models/ }).count(), 0);
   await select.selectOption('gemini');
   await page.getByRole('button', { name: 'Retry extraction' }).click();
@@ -91,5 +91,5 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   await page.getByRole('button', { name: 'Confirm requirements' }).click();
   await page.getByRole('button', { name: 'Generate timetable' }).waitFor();
   assert.equal(runtimeReads, readsBeforeResume);
-  assert.deepEqual(extractions, [['gemini'], ['groq'], ['openai'], ['gemini'], ['gemini']]);
+  assert.deepEqual(extractions, [['gemini'], ['groq'], ['qwen'], ['gemini'], ['gemini']]);
 });

@@ -24,6 +24,13 @@ from taip.mathematical_verification.timetable_verifier import TimetableVerifier
 from taip.orchestration.timetable_execution import TimetableExecutionCoordinator
 
 
+_MOCK_MODEL_LABELS = {
+    "gemini-mock": "Gemini",
+    "groq-llama-mock": "GPT-OSS 120B · Groq",
+    "qwen-mock": "Qwen 3.8 27B · Groq",
+}
+
+
 def _quota_warnings(model: dict[str, Any]) -> list[str]:
     limits, quota = model["limits"], model["quota"]
     if limits is None or quota is None:
@@ -62,7 +69,8 @@ def runtime_info_for_service(workflow: WorkflowService) -> dict[str, Any]:
         mode = "mock" if isinstance(factory, MockProviderFactory) else "custom"
         model_ids = tuple(getattr(factory, "MODEL_IDS", MockProviderFactory.MODEL_IDS))
         models = [{
-            "model_id": model_id, "label": model_id, "provider": mode,
+            "model_id": model_id, "label": _MOCK_MODEL_LABELS.get(model_id, model_id) if mode == "mock" else model_id,
+            "provider": mode,
             "requested_model_id": model_id, "limits": None, "quota": None,
             "warnings": [],
         } for model_id in model_ids]

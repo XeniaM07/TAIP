@@ -198,8 +198,8 @@ Get-TaipComposeArguments -RepositoryRoot $env:TAIP_TEST_ROOT -PrivateDirectory $
     def test_full_live_launch_reuses_state_and_rotates_only_effective_configuration(self):
         self.desktop.joinpath("keys").write_text(
             "GEMINI_API_KEY=synthetic-gemini-key\nGROQ_API_KEY=synthetic-groq-key\n"
-            "OPENAI_API_KEY=synthetic-openai-key\nGEMINI_MODEL=vendor/gemini\n"
-            "GROQ_MODEL=vendor/groq\nOPENAI_MODEL=gpt-test-exact\n", encoding="utf-8",
+            "GEMINI_MODEL=vendor/gemini\n"
+            "GROQ_MODEL=vendor/groq\nQWEN_MODEL=vendor/qwen-test\n", encoding="utf-8",
         )
         result = self.exercise(r"""
 $script:Calls=@(); $script:Modes=@(); $script:BrowserCalls=0

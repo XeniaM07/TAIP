@@ -13,7 +13,7 @@ class SecretFileTests(unittest.TestCase):
     def test_explicit_file_keys_load_without_mutating_environment(self):
         with TemporaryDirectory() as directory:
             environment = provider_environment()
-            for provider in ("GEMINI", "GROQ", "OPENAI"):
+            for provider in ("GEMINI", "GROQ"):
                 key = environment.pop(provider + "_API_KEY")
                 file = Path(directory) / provider
                 file.write_text(key + "\n", encoding="utf-8")
@@ -21,6 +21,7 @@ class SecretFileTests(unittest.TestCase):
             before = environment.copy()
             configs = load_provider_configs(environment)
             self.assertEqual(configs[0].api_key, "fake-gemini-secret")
+            self.assertEqual(configs[1].api_key, configs[2].api_key)
             self.assertEqual(environment, before)
 
     def test_ambiguous_inline_and_file_keys_fail_closed_without_echo(self):

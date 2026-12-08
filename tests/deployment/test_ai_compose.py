@@ -12,7 +12,8 @@ from taip.deployment.setup_public import prepare_deployment
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 DOCKER = shutil.which("docker")
-PROVIDERS = ("GEMINI", "GROQ", "OPENAI")
+PROVIDERS = ("GEMINI", "GROQ")
+WORKSPACES = (*PROVIDERS, "QWEN")
 
 
 @unittest.skipUnless(DOCKER, "Docker CLI is needed to parse Compose")
@@ -42,8 +43,9 @@ class LiveAIComposeTests(unittest.TestCase):
             key = self.base / (provider.lower() + "-fake-key.txt")
             key.write_text("synthetic-never-in-compose-" + provider, encoding="utf8")
             self.keys[provider] = key
-            self.environment[provider + "_MODEL"] = "vendor/exact-" + provider.lower()
             self.environment[provider + "_API_KEY_FILE"] = str(key)
+        for workspace in WORKSPACES:
+            self.environment[workspace + "_MODEL"] = "vendor/exact-" + workspace.lower()
 
     def render(self, stack, *, live=True, environment=None, extra_env_file=None):
         command = [DOCKER, "compose", "--project-directory", str(REPOSITORY)]
@@ -74,26 +76,27 @@ class LiveAIComposeTests(unittest.TestCase):
         expected_auth = {"access_token_hash", "internal_token", "redis_password"}
         self.assertEqual({item["source"] for item in core["secrets"]}, expected_auth | {provider.lower() + "_api_key" for provider in PROVIDERS})
         self.assertEqual({item["source"] for item in gateway["secrets"]}, expected_auth)
-        self.assertFalse(any(name.startswith(PROVIDERS) for name in gateway["environment"]))
+        self.assertFalse(any(name.startswith(WORKSPACES) for name in gateway["environment"]))
         self.assertNotIn("secrets", config["services"]["web"])
         self.assertNotIn("ports", core)
+        for workspace in WORKSPACES:
+            self.assertEqual(core["environment"][workspace + "_MODEL"], "vendor/exact-" + workspace.lower())
+            self.assertEqual(core["environment"].get(workspace + "_JSON_SCHEMA"),
+                             "false" if workspace == "GEMINI" else None)
         for provider in PROVIDERS:
             with self.subTest(provider=provider):
-                self.assertEqual(core["environment"][provider + "_MODEL"], "vendor/exact-" + provider.lower())
-                self.assertEqual(core["environment"].get(provider + "_JSON_SCHEMA"),
-                                 "false" if provider == "GEMINI" else None)
                 self.assertEqual(core["environment"][provider + "_API_KEY_FILE"], "/run/secrets/" + provider.lower() + "_api_key")
                 self.assertNotIn(provider + "_API_KEY", core["environment"])
                 self.assertEqual(Path(config["secrets"][provider.lower() + "_api_key"]["file"]), self.keys[provider])
                 self.assertNotIn("synthetic-never-in-compose-" + provider, json.dumps(config))
 
     def test_local_live_opt_in_keeps_loopback_and_mounts_only_file_credentials(self):
-        environment = {**self.environment, "GROQ_JSON_SCHEMA": "true", "OPENAI_JSON_SCHEMA": "false"}
+        environment = {**self.environment, "GROQ_JSON_SCHEMA": "true", "QWEN_JSON_SCHEMA": "false"}
         config = self.config("local", environment=environment)
         api = config["services"]["api"]
         self.assertEqual(api["environment"]["TAIP_LIVE_AI"], "true")
         self.assertEqual(api["environment"]["GROQ_JSON_SCHEMA"], "true")
-        self.assertEqual(api["environment"]["OPENAI_JSON_SCHEMA"], "false")
+        self.assertEqual(api["environment"]["QWEN_JSON_SCHEMA"], "false")
         self.assertEqual(api["ports"][0]["host_ip"], "127.0.0.1")
         self.assertEqual(config["services"]["web"]["ports"][0]["host_ip"], "127.0.0.1")
         self.assertEqual({item["source"] for item in api["secrets"]}, {provider.lower() + "_api_key" for provider in PROVIDERS})
@@ -102,18 +105,17 @@ class LiveAIComposeTests(unittest.TestCase):
 
     def test_each_exact_model_and_key_file_path_is_required_for_both_live_stacks(self):
         for stack in ("local", "public"):
-            for provider in PROVIDERS:
-                for suffix in ("_MODEL", "_API_KEY_FILE"):
-                    for value in (None, ""):
-                        with self.subTest(stack=stack, field=provider + suffix, value=value):
-                            environment = dict(self.environment)
-                            if value is None:
-                                environment.pop(provider + suffix)
-                            else:
-                                environment[provider + suffix] = value
-                            result = self.render(stack, environment=environment)
-                            self.assertNotEqual(result.returncode, 0)
-                            self.assertNotIn("synthetic-never-in-compose", result.stdout + result.stderr)
+            for field in [*(name + "_MODEL" for name in WORKSPACES), *(name + "_API_KEY_FILE" for name in PROVIDERS)]:
+                for value in (None, ""):
+                    with self.subTest(stack=stack, field=field, value=value):
+                        environment = dict(self.environment)
+                        if value is None:
+                            environment.pop(field)
+                        else:
+                            environment[field] = value
+                        result = self.render(stack, environment=environment)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertNotIn("synthetic-never-in-compose", result.stdout + result.stderr)
 
     def test_operator_limits_reach_both_backends_from_private_env_file(self):
         controls = {
@@ -122,7 +124,7 @@ class LiveAIComposeTests(unittest.TestCase):
             "TAIP_AI_MAX_PROMPT_BYTES": "9000", "TAIP_AI_MAX_INPUT_BYTES": "44000",
             "TAIP_AI_MAX_REQUEST_BYTES": "80000",
         }
-        for prefix in (*PROVIDERS, "OPENROUTER"):
+        for prefix in (*WORKSPACES, "OPENAI", "OPENROUTER"):
             for name, value in (("REQUESTS_PER_MINUTE", "3"), ("REQUESTS_PER_DAY", "8"),
                                 ("TOKENS_PER_MINUTE", "24000"), ("MAX_CONCURRENT", "1"),
                                 ("WARNING_FRACTION", "0.5")):
@@ -135,15 +137,15 @@ class LiveAIComposeTests(unittest.TestCase):
                 self.assertEqual({key: services[backend]["environment"][key] for key in controls}, controls)
                 self.assertFalse(any(key in services["web"].get("environment", {}) for key in controls))
 
-    def test_retired_provider_credentials_cannot_enable_a_live_stack(self):
-        environment = dict(self.environment)
-        environment["OPENROUTER_MODEL"] = environment.pop("OPENAI_MODEL")
-        environment["OPENROUTER_API_KEY_FILE"] = environment.pop("OPENAI_API_KEY_FILE")
-        for stack in ("public", "local"):
-            with self.subTest(stack=stack):
-                result = self.render(stack, environment=environment)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("OPENAI_", result.stderr)
+    def test_retired_provider_credentials_cannot_replace_groq(self):
+        for retired in ("OPENAI", "OPENROUTER"):
+            environment = dict(self.environment)
+            environment[retired + "_API_KEY_FILE"] = environment.pop("GROQ_API_KEY_FILE")
+            for stack in ("public", "local"):
+                with self.subTest(stack=stack, retired=retired):
+                    result = self.render(stack, environment=environment)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("GROQ_API_KEY_FILE", result.stderr)
 
     def test_base_stacks_stay_mock_without_provider_secret_mounts(self):
         for stack, service in (("public", "core"), ("local", "api")):

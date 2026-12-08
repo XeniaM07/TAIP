@@ -1,6 +1,7 @@
 """Real adapters through Redis admission, protected gateway and workflow HTTP."""
 
 from collections import Counter
+import json
 from types import SimpleNamespace
 from threading import Lock
 import unittest
@@ -8,7 +9,7 @@ import unittest
 import fakeredis
 import httpx
 
-from taip.ai_integration.config import ProviderConfig, ProviderKind
+from taip.ai_integration.config import ProviderKind, load_provider_configs
 from taip.ai_integration.http_transport import HTTPJSONTransport
 from taip.application.runtime import build_runtime
 from taip.deployment.core import create_core_app
@@ -23,12 +24,17 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
     async def setup_stack(self, *, limited=None):
         counts, lock = Counter(), Lock()
         def provider_wire(request):
-            kind = {"generativelanguage.googleapis.com": ProviderKind.GEMINI,
-                    "api.groq.com": ProviderKind.GROQ, "api.openai.com": ProviderKind.OPENAI}[request.url.host]
+            if request.url.host == "generativelanguage.googleapis.com":
+                kind, workspace = ProviderKind.GEMINI, "gemini"
+            else:
+                self.assertEqual(request.url.host, "api.groq.com")
+                self.assertEqual(request.headers["Authorization"], "Bearer synthetic-private-groq")
+                kind = ProviderKind.GROQ
+                workspace = {"exact-groq": "groq", "exact-qwen": "qwen"}[json.loads(request.content)["model"]]
             with lock:
-                counts[kind.value] += 1
-                count = counts[kind.value]
-            if limited == kind.value and count == 2:
+                counts[workspace] += 1
+                count = counts[workspace]
+            if limited == workspace and count == 2:
                 return httpx.Response(429, headers={"Retry-After": "2"})
             return httpx.Response(200, json=completion(kind, EXTRACTION_RESPONSE if count == 1 else SOLUTION_RESPONSE))
         redis = fakeredis.FakeRedis()
@@ -36,8 +42,11 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         transport = HTTPJSONTransport(transport=httpx.MockTransport(provider_wire))
         self.addCleanup(transport.close)
         provider_gate = RedisRateLimiter(redis, namespace="taip:test:providers")
-        runtime = build_runtime(tuple(ProviderConfig(kind.value, kind, "exact-" + kind.value, "synthetic-private-" + kind.value)
-                                      for kind in ProviderKind), transport=transport, limiter=provider_gate)
+        configs = load_provider_configs({
+            "GEMINI_MODEL": "exact-gemini", "GROQ_MODEL": "exact-groq", "QWEN_MODEL": "exact-qwen",
+            "GEMINI_API_KEY": "synthetic-private-gemini", "GROQ_API_KEY": "synthetic-private-groq",
+        })
+        runtime = build_runtime(configs, transport=transport, limiter=provider_gate)
         self.addCleanup(runtime.close)
         core = create_core_app(runtime.workflow, settings(), redis_client=redis,
                                owner=SimpleNamespace(is_current=lambda: True, close=lambda: None))
@@ -58,14 +67,14 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         client, runtime, counts, gate = await self.setup_stack()
         catalog = (await client.get("/api/runtime")).json()
         self.assertEqual(catalog["mode"], "live")
-        self.assertEqual([row["model_id"] for row in catalog["models"]], [kind.value for kind in ProviderKind])
+        self.assertEqual([row["model_id"] for row in catalog["models"]], ["gemini", "groq", "qwen"])
         self.assertNotIn("synthetic-private", str(catalog))
         created = await client.post("/api/sessions", json={"prompt": PROMPT})
         self.assertEqual(created.status_code, 201, created.text)
         prefix = "/api/sessions/" + created.json()["session_id"]
         extracted = await client.post(prefix + "/extract")
         self.assertEqual(extracted.status_code, 200, extracted.text)
-        for model in (kind.value for kind in ProviderKind):
+        for model in ("gemini", "groq", "qwen"):
             for action in ("confirm", "solve", "verify", "confirm", "solve", "verify"):
                 response = await client.post(prefix + "/models/" + model + "/" + action + "?session_view=true")
                 self.assertEqual(response.status_code, 200, response.text)
@@ -77,7 +86,8 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(counts.values()), 6)
         comparison = await client.get(prefix + "/compare")
         self.assertEqual(len(comparison.json()["models"]), 3)
-        self.assertTrue(all(runtime.workflow.providers.quota_status(kind.value).requests_in_day == 2 for kind in ProviderKind))
+        for model, requests in (("gemini", 2), ("groq", 4), ("qwen", 4)):
+            self.assertEqual(runtime.workflow.providers.quota_status(model).requests_in_day, requests)
         self.assertEqual(gate.snapshot("global-http-admission").in_flight, 0)
 
     async def test_provider_rate_limit_survives_all_http_layers_without_an_automatic_retry(self):

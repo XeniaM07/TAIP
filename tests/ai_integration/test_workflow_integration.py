@@ -1,5 +1,6 @@
 """Lab06 AI providers through the existing session-owning orchestration seam."""
 
+import json
 import unittest
 from threading import Lock
 from types import SimpleNamespace
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 import httpx
 
-from taip.ai_integration.config import ProviderConfig, ProviderKind
+from taip.ai_integration.config import ProviderConfig, ProviderKind, load_provider_configs
 from taip.ai_integration.errors import AIProviderError
 from taip.ai_integration.factory import AIProviderFactory
 from taip.ai_integration.http_transport import HTTPJSONTransport
@@ -21,6 +22,7 @@ from tests.ai_integration.test_mock_provider import (
     EXTRACTION_RESPONSE, INVALID_SOLUTION_RESPONSE, PROMPT, SOLUTION_RESPONSE,
 )
 from tests.ai_integration.test_providers import RecordingTransport, completion
+from tests.ai_integration.test_config import provider_environment
 
 
 class WorkflowAIIntegrationTests(unittest.TestCase):
@@ -145,22 +147,23 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
         counts = {}
 
         def handler(request):
-            kind = {
-                "generativelanguage.googleapis.com": ProviderKind.GEMINI,
-                "api.groq.com": ProviderKind.GROQ,
-                "api.openai.com": ProviderKind.OPENAI,
-            }[request.url.host]
+            if request.url.host == "generativelanguage.googleapis.com":
+                kind, model = ProviderKind.GEMINI, "gemini"
+            else:
+                self.assertEqual(request.url.host, "api.groq.com")
+                kind, model = ProviderKind.GROQ, json.loads(request.content)["model"]
             with lock:
                 requests.append(request)
-                counts[kind] = counts.get(kind, 0) + 1
-                number = counts[kind]
+                counts[model] = counts.get(model, 0) + 1
+                number = counts[model]
             return httpx.Response(200, json=completion(kind, EXTRACTION_RESPONSE if number == 1 else SOLUTION_RESPONSE))
 
         transport = HTTPJSONTransport(transport=httpx.MockTransport(handler))
         self.addCleanup(transport.close)
         coordinator = TimetableExecutionCoordinator()
         self.addCleanup(coordinator.close)
-        factory = AIProviderFactory(tuple(self.config(kind) for kind in ProviderKind), transport=transport)
+        settings = provider_environment() | {"GROQ_MODEL": "openai/gpt-oss-120b"}
+        factory = AIProviderFactory(load_provider_configs(settings), transport=transport)
         service = WorkflowService(InMemorySessionRepository(), factory, TimetableVerifier(), TimetableBenchmarkService, execution=coordinator)
         session = service.create_session(PROMPT)
         service.extract(session.session_id)

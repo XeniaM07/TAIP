@@ -8,17 +8,20 @@ conservative active reservations are not refunded by this process quarantine.
 
 from collections.abc import Hashable
 from dataclasses import dataclass, field
-from threading import Lock, RLock
+from threading import Lock, RLock, local
 
 from .errors import AIProviderError
 from .rate_limits import RateLimitPermitPort, RateLimitPolicy, RateLimitPort
+
+
+_ADMISSION_WAIT_SECONDS = 1.0
 
 
 class SettlementPendingError(AIProviderError):
     """The preceding attempt's completion is still unacknowledged."""
 
     def __init__(self) -> None:
-        super().__init__("admission_unavailable", retry_after_seconds=1)
+        super().__init__("admission_unavailable", retry_after_seconds=_ADMISSION_WAIT_SECONDS)
 
 
 @dataclass(slots=True, eq=False, repr=False)
@@ -62,6 +65,7 @@ class SettlementCoordinator:
             raise ValueError("The settlement capacity must be a positive integer.")
         self._capacity = max_records
         self._lock = Lock()
+        self._thread = local()
         self._states: dict[Hashable, _CredentialState] = {}
         self._records = 0
 
@@ -76,18 +80,21 @@ class SettlementCoordinator:
                     raise AIProviderError("admission_unavailable", retry_after_seconds=1)
                 state = _CredentialState()
                 self._states[key] = state
-            # Never wait for a credential doing backend I/O. In particular,
-            # observers on two threads cannot form cross-credential lock cycles.
-            if not state.lock.acquire(blocking=False):
-                raise SettlementPendingError()
             state.users += 1
+        # A normal caller can wait for this credential's short accounting
+        # operation. A backend callback must never wait for another callback.
+        nested = getattr(self._thread, "accounting", False)
+        acquired = state.lock.acquire(timeout=0 if nested else _ADMISSION_WAIT_SECONDS)
         try:
+            if not acquired:
+                raise SettlementPendingError()
             try:
                 # Backend observers may re-enter on this same thread. RLock
                 # avoids deadlock; busy rejects that admission conservatively.
                 if state.busy:
                     raise SettlementPendingError()
                 state.busy = True
+                self._thread.accounting = True
                 try:
                     for record in tuple(state.records):
                         if record.pending and not self._try_finish(record):
@@ -109,13 +116,14 @@ class SettlementCoordinator:
                     state.records.add(record)
                     return record
                 finally:
+                    self._thread.accounting = nested
                     state.busy = False
             finally:
-                with self._lock:
-                    state.users -= 1
-                    self._remove_idle(key, state)
+                state.lock.release()
         finally:
-            state.lock.release()
+            with self._lock:
+                state.users -= 1
+                self._remove_idle(key, state)
 
     def _finish(
         self, record: TrackedSettlement, actual_tokens: int | None,
@@ -131,9 +139,12 @@ class SettlementCoordinator:
             if state.busy:
                 return False
             state.busy = True
+            nested = getattr(self._thread, "accounting", False)
+            self._thread.accounting = True
             try:
                 return self._try_finish(record)
             finally:
+                self._thread.accounting = nested
                 state.busy = False
                 with self._lock:
                     self._remove_idle(record.key, state)
@@ -154,8 +165,8 @@ class SettlementCoordinator:
         return True
 
     def _remove_idle(self, key: Hashable, state: _CredentialState) -> None:
-        # Caller holds both this credential's lock and the registry lock.
-        if state.users == 0 and not state.records:
+        # The registry lock pins a state for every active or waiting admission.
+        if state.users == 0 and not state.records and self._states.get(key) is state:
             del self._states[key]
 
 

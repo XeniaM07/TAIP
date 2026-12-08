@@ -13,21 +13,20 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / "deployment" / "windows" / "keys.ps1"
 POWERSHELL = shutil.which("powershell.exe") or shutil.which("powershell")
 FIELDS = (
-    "GEMINI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY",
-    "GEMINI_MODEL", "GROQ_MODEL", "OPENAI_MODEL",
+    "GEMINI_API_KEY", "GROQ_API_KEY",
+    "GEMINI_MODEL", "GROQ_MODEL", "QWEN_MODEL",
 )
 VALUES = {
     "GEMINI_API_KEY": "synthetic-gemini-key",
     "GROQ_API_KEY": "synthetic-groq-key",
-    "OPENAI_API_KEY": "synthetic-openai-key",
     "GEMINI_MODEL": "vendor/gemini-exact",
     "GROQ_MODEL": "vendor/groq-exact",
-    "OPENAI_MODEL": "gpt-test-exact",
+    "QWEN_MODEL": "vendor/qwen-test",
 }
 DEFAULT_MODELS = {
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
     "GROQ_MODEL": "openai/gpt-oss-120b",
-    "OPENAI_MODEL": "gpt-6-luna",
+    "QWEN_MODEL": "qwen/qwen3.8-27b",
 }
 KEY_VALUES = {name: value for name, value in VALUES.items() if name.endswith("_API_KEY")}
 
@@ -103,13 +102,13 @@ class WindowsKeyTests(unittest.TestCase):
         self.assertEqual(exact["Mode"], "mock")
         self.assertEqual(exact["Path"], str(self.keys))
 
-    def test_all_six_complete_fields_select_live_without_mode(self):
+    def test_all_five_complete_fields_select_live_without_mode(self):
         self.write_keys()
         result = self.run_module()
         self.assertEqual(result["Mode"], "live")
         self.assertEqual(result["Values"], VALUES)
 
-    def test_three_api_keys_select_live_with_exact_project_model_defaults(self):
+    def test_two_api_keys_select_live_with_exact_project_model_defaults(self):
         self.write_keys(KEY_VALUES)
         result = self.run_module()
         self.assertEqual(result.get("Mode"), "live", result)
@@ -129,32 +128,29 @@ class WindowsKeyTests(unittest.TestCase):
         self.assertEqual(result.get("Mode"), "live", result)
         self.assertEqual(result["Values"], {**KEY_VALUES, **DEFAULT_MODELS})
 
-    def test_one_or_two_api_keys_reject_incomplete_credentials_with_safe_field_names(self):
-        for supplied in (
-            {"GEMINI_API_KEY": "synthetic-one-key"},
-            {"GEMINI_API_KEY": "synthetic-one-key", "GROQ_API_KEY": "synthetic-two-key"},
-        ):
-            with self.subTest(supplied=tuple(supplied)):
-                self.write_keys({**supplied, **DEFAULT_MODELS})
+    def test_one_api_key_reports_the_other_missing_key(self):
+        for present, missing in (("GEMINI", "GROQ"), ("GROQ", "GEMINI")):
+            with self.subTest(present=present):
+                self.write_keys({present + "_API_KEY": "synthetic-one-key", **DEFAULT_MODELS})
                 result = self.run_module()
-                self.assert_safe_error(result, field="OPENAI_API_KEY", forbidden=tuple(supplied.values()))
-                self.assertNotIn("GEMINI_MODEL", result["Error"])
+                self.assert_safe_error(result, field=missing + "_API_KEY", forbidden=("synthetic-one-key",))
+                self.assertNotIn("QWEN_API_KEY", result["Error"])
 
     def test_models_without_api_credentials_remain_mock(self):
         self.write_keys(DEFAULT_MODELS)
         result = self.run_module()
         self.assertEqual(result.get("Mode"), "mock", result)
 
-    def test_upgrading_live_keys_requires_distinct_openai_credentials(self):
-        retired = {"OPENROUTER_API_KEY": "synthetic-retired-secret", "OPENROUTER_MODEL": "retired/model"}
-        old_keys = {**retired, **{k: v for k, v in KEY_VALUES.items() if k != "OPENAI_API_KEY"}}
-        for credentials in (retired, old_keys):
-            with self.subTest(fields=tuple(credentials)):
-                self.write_keys(credentials)
-                self.assert_safe_error(self.write_provider_files(), field="OPENAI_API_KEY", forbidden=retired.values())
-                self.assertFalse(self.private.exists())
-        self.write_keys({**old_keys, "OPENAI_API_KEY": KEY_VALUES["OPENAI_API_KEY"]})
-        self.assertEqual(self.run_module()["Values"], {**KEY_VALUES, **DEFAULT_MODELS})
+    def test_legacy_desktop_files_use_groq_for_qwen_and_ignore_retired_credentials(self):
+        for provider in ("OPENAI", "OPENROUTER"):
+            with self.subTest(provider=provider):
+                retired = {provider + "_API_KEY": "synthetic-retired-secret", provider + "_MODEL": "retired/model"}
+                self.write_keys(retired)
+                self.assert_safe_error(self.write_provider_files(), field="GROQ_API_KEY", forbidden=retired.values())
+                self.write_keys({**retired, **KEY_VALUES})
+                self.assertEqual(self.run_module()["Values"], {**KEY_VALUES, **DEFAULT_MODELS})
+                self.assertEqual(self.write_provider_files(), {"Path": str(self.private / "providers.env")})
+                self.assertFalse((self.private / "provider-keys" / (provider.lower() + "-api-key.txt")).exists())
 
     def test_implicit_and_explicit_project_defaults_have_the_same_fingerprint(self):
         self.write_keys(KEY_VALUES)
@@ -233,7 +229,7 @@ class WindowsKeyTests(unittest.TestCase):
         for field, valid, invalid in (
             ("GEMINI_API_KEY", "k" * 4096, "k" * 4097),
             ("GROQ_MODEL", "m" * 512, "m" * 513),
-            ("OPENAI_MODEL", "\u0219" * 256, "\u0219" * 257),
+            ("QWEN_MODEL", "\u0219" * 256, "\u0219" * 257),
         ):
             with self.subTest(field=field):
                 self.write_keys({**VALUES, field: valid})
@@ -288,8 +284,8 @@ class WindowsKeyTests(unittest.TestCase):
         data = env_file.read_bytes()
         self.assertFalse(data.startswith(b"\xef\xbb\xbf"))
         lines = dict(line.split("=", 1) for line in data.decode("utf-8").splitlines() if line and not line.startswith("#"))
-        self.assertEqual(len(lines), 6)
-        for provider in ("GEMINI", "GROQ", "OPENAI"):
+        self.assertEqual(len(lines), 5)
+        for provider in ("GEMINI", "GROQ"):
             key = values[provider + "_API_KEY"]
             self.assertNotIn(key, data.decode("utf-8"))
             path_text = lines[provider + "_API_KEY_FILE"]
@@ -298,6 +294,7 @@ class WindowsKeyTests(unittest.TestCase):
             self.assertEqual(path.parent, self.private / "provider-keys")
             self.assertEqual(path.read_bytes(), key.encode("utf-8"))
             self.assertFalse(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+        for provider in ("GEMINI", "GROQ", "QWEN"):
             expected_model = "'" + values[provider + "_MODEL"].replace("'", "\\'") + "'"
             self.assertEqual(lines[provider + "_MODEL"], expected_model)
         self.assertFalse(any(path.is_relative_to(ROOT) for path in self.private.rglob("*")))
@@ -306,7 +303,7 @@ class WindowsKeyTests(unittest.TestCase):
         self.write_keys()
         self.write_provider_files()
         files = tuple(path for path in self.private.rglob("*") if path.is_file())
-        self.assertEqual(len(files), 4)
+        self.assertEqual(len(files), 3)
         for path in files:
             os.utime(path, ns=(1_000_000_000, 1_000_000_000))
         self.write_provider_files()
@@ -328,6 +325,7 @@ class WindowsKeyTests(unittest.TestCase):
             "GROQ_MAX_CONCURRENT=1",
             "OPENROUTER_REQUESTS_PER_DAY='12'",
             "OPENAI_REQUESTS_PER_DAY=8",
+            "QWEN_REQUESTS_PER_DAY=7",
             "GEMINI_JSON_SCHEMA=true",
         ]
         env_file = self.private / "providers.env"
@@ -342,7 +340,9 @@ class WindowsKeyTests(unittest.TestCase):
             lines = env_file.read_text(encoding="utf-8").splitlines()
             self.assertTrue(set(controls).issubset(lines))
             self.assertFalse(any(line.startswith(("OPENROUTER_MODEL=", "OPENROUTER_API_KEY")) for line in lines))
-            self.assertEqual((key_dir / "openai-api-key.txt").read_text(), KEY_VALUES["OPENAI_API_KEY"])
+            self.assertFalse((key_dir / "openai-api-key.txt").exists())
+            self.assertFalse((key_dir / "qwen-api-key.txt").exists())
+            self.assertEqual((key_dir / "groq-api-key.txt").read_text(), KEY_VALUES["GROQ_API_KEY"])
         self.assertEqual(retired_key.read_text(), "synthetic-retired-secret")
 
 

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from types import MappingProxyType
 from typing import ClassVar
 
-from taip.ai_integration.config import ProviderConfig, ProviderKind, provider_quota_key
+from taip.ai_integration.config import GROQ_QWEN_MODEL, ProviderConfig, ProviderKind, provider_quota_key
 from taip.ai_integration.errors import AIConfigurationError
 from taip.ai_integration.http_transport import JSONTransport
 from taip.ai_integration.monitoring import InvocationObserver
@@ -120,9 +120,15 @@ class AIProviderFactory:
                 config, transport, observer=observer, limiter=self._limiter,
             )
             provider_label = "OpenAI" if config.provider is ProviderKind.OPENAI else config.provider.value.title()
+            label = f"{provider_label} · {config.api_model_id}"
+            if config.provider is ProviderKind.GROQ:
+                label = {
+                    "openai/gpt-oss-120b": "GPT-OSS 120B · Groq",
+                    GROQ_QWEN_MODEL: "Qwen 3.8 27B · Groq",
+                }.get(config.api_model_id, label)
             catalog.append({
                 "model_id": config.model_id,
-                "label": f"{provider_label} · {config.api_model_id}",
+                "label": label,
                 "provider": config.provider.value,
                 "requested_model_id": config.api_model_id,
                 "limits": asdict(config.rate_limits),

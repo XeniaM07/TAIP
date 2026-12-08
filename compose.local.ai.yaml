@@ -1,5 +1,5 @@
 # Live opt-in: docker compose --env-file <private-provider-env> -f compose.yaml -f compose.local.ai.yaml up --build -d
-# Supply the three exact *_MODEL IDs and *_API_KEY_FILE paths through a private
+# Supply the three exact *_MODEL IDs and two *_API_KEY_FILE paths through a private
 # operator environment. Key files must be regular files outside Git worktrees.
 services:
   api:
@@ -12,5 +12,3 @@ secrets:
     file: ${GEMINI_API_KEY_FILE:?Set an external private Gemini key file path}
   groq_api_key:
     file: ${GROQ_API_KEY_FILE:?Set an external private Groq key file path}
-  openai_api_key:
-    file: ${OPENAI_API_KEY_FILE:?Set an external private OpenAI key file path}

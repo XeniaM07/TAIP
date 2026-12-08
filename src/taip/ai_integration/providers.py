@@ -7,9 +7,12 @@ They do not confirm domain facts or determine timetable feasibility.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+import json
 from urllib.parse import quote
 
-from taip.ai_integration.config import GROQ_GPT_OSS_MODELS, ProviderConfig, ProviderKind, provider_quota_key
+from taip.ai_integration.config import (
+    GROQ_GPT_OSS_MODELS, GROQ_QWEN_MODEL, ProviderConfig, ProviderKind, provider_quota_key,
+)
 from taip.ai_integration.errors import (
     AIConfigurationError, AIProviderError, AIResponseError, provider_error_for_status,
 )
@@ -31,7 +34,7 @@ from taip.ai_integration.response_schema import (
 from taip.ai_integration.settlement import SettlementPendingError, settlements
 from taip.ai_integration.telemetry import GenerationParameters, parse_provider_usage
 from taip.common.timetable_contracts import (
-    ExtractionProposal, OriginalProblem, TimetableProblemSnapshot, TimetableSolution,
+    ExtractionProposal, OriginalProblem, TimetableData, TimetableProblemSnapshot, TimetableSolution,
 )
 
 
@@ -92,6 +95,22 @@ def _gemini_text(candidate: dict[str, object]) -> str | None:
     return "".join(text_parts)
 
 
+def _qwen_solve_output_limit(data: TimetableData, ceiling: int) -> int:
+    """Reserve final assignment JSON within the free profile's solve allowance."""
+    # One token per escaped ASCII byte is conservative for an identifier,
+    # including punctuation, non-ASCII names and embedded quotes.
+    slot_width = max((len(json.dumps(slot.slot_id)) for slot in data.time_slots), default=0)
+    room_width = max((len(json.dumps(room.room_id)) for room in data.rooms), default=0)
+    # Allow for four field names, JSON punctuation, occurrence and whitespace
+    # on every assignment, plus the outer object and some formatting headroom.
+    estimated = 128
+    for requirement in data.requirements:
+        count = max(0, requirement.sessions_per_week)
+        row_budget = 32 + len(json.dumps(requirement.requirement_id)) + slot_width + room_width
+        estimated += count * row_budget
+    return min(ceiling, 1000, max(512, estimated))
+
+
 class TimetableAIAdapter(ABC):
     """Share canonical operations while concrete subclasses adapt REST formats."""
 
@@ -137,11 +156,12 @@ class TimetableAIAdapter(ABC):
 
     @monitor_ai_call("extract")
     def extract(self, problem: OriginalProblem) -> ExtractionProposal:
-        self._capture_generation_parameters()
+        max_output_tokens = self._config.max_output_tokens
+        self._capture_generation_parameters(max_output_tokens)
         validate_source_prompt(problem.prompt, max_bytes=self._config.max_prompt_bytes)
         messages = build_extraction_prompt(problem, include_schema=not self._config.use_json_schema)
         native_schema = extraction_json_schema() if self._config.use_json_schema else None
-        completion = self._request(messages, native_schema)
+        completion = self._request(messages, native_schema, max_output_tokens)
         capture_provider_response(
             raw_response=completion.text, returned_model_id=completion.returned_model_id,
         )
@@ -149,32 +169,36 @@ class TimetableAIAdapter(ABC):
 
     @monitor_ai_call("solve")
     def solve(self, snapshot: TimetableProblemSnapshot) -> TimetableSolution:
-        self._capture_generation_parameters()
+        max_output_tokens = self._config.max_output_tokens
+        self._capture_generation_parameters(max_output_tokens)
         if snapshot.model_id != self.model_id:
             raise AIResponseError("model_mismatch", "$.model_id", "Snapshot belongs to another model.")
         validate_lesson_budget(snapshot.data)
         validate_domain_input(snapshot.data, max_bytes=self._config.max_input_bytes)
+        if self._provider_kind is ProviderKind.GROQ and self.requested_model_id == GROQ_QWEN_MODEL:
+            max_output_tokens = _qwen_solve_output_limit(snapshot.data, max_output_tokens)
+            self._capture_generation_parameters(max_output_tokens)
         messages = build_solution_prompt(snapshot, include_schema=not self._config.use_json_schema)
         native_schema = solution_json_schema() if self._config.use_json_schema else None
-        completion = self._request(messages, native_schema)
+        completion = self._request(messages, native_schema, max_output_tokens)
         capture_provider_response(
             raw_response=completion.text, returned_model_id=completion.returned_model_id,
         )
         return parse_solution_response(completion.text, snapshot=snapshot, model_id=self.model_id)
 
-    def _capture_generation_parameters(self) -> None:
+    def _capture_generation_parameters(self, max_output_tokens: int) -> None:
         capture_provider_response(generation_parameters=GenerationParameters(
             temperature=None if self._provider_kind is ProviderKind.OPENAI else self._config.temperature,
-            max_output_tokens=self._config.max_output_tokens,
+            max_output_tokens=max_output_tokens,
             use_json_schema=self._config.use_json_schema,
         ))
 
-    def _post(self, url: str, headers: dict[str, str], body: dict[str, object]) -> dict[str, object]:
+    def _post(self, url: str, headers: dict[str, str], body: dict[str, object], max_output_tokens: int) -> dict[str, object]:
         size = measure_request(body, max_bytes=self._config.max_request_bytes)
         try:
             permit = settlements.acquire(
                 self._limiter, self._quota_key, policy=self._config.rate_limits,
-                estimated_tokens=size + self._config.max_output_tokens + 128,
+                estimated_tokens=size + max_output_tokens + 128,
                 provider=self.provider_name, model_id=self.model_id,
             )
         except SettlementPendingError:
@@ -210,7 +234,10 @@ class TimetableAIAdapter(ABC):
                 capture_quota_settlement_pending()
 
     @abstractmethod
-    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
+    def _request(
+        self, messages: PromptMessages, schema: dict[str, object] | None,
+        max_output_tokens: int,
+    ) -> ProviderCompletion:
         """Adapt one provider's request and final-response envelope."""
 
 
@@ -218,7 +245,10 @@ class GeminiTimetableAdapter(TimetableAIAdapter):
     __slots__ = ()
     _provider_kind = ProviderKind.GEMINI
 
-    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
+    def _request(
+        self, messages: PromptMessages, schema: dict[str, object] | None,
+        max_output_tokens: int,
+    ) -> ProviderCompletion:
         output_format: dict[str, object] = {"mimeType": "APPLICATION_JSON"}
         if schema is not None:
             output_format["schema"] = schema
@@ -227,14 +257,14 @@ class GeminiTimetableAdapter(TimetableAIAdapter):
             "contents": [{"role": "user", "parts": [{"text": messages.user}]}],
             "generationConfig": {
                 "temperature": self._config.temperature,
-                "maxOutputTokens": self._config.max_output_tokens,
+                "maxOutputTokens": max_output_tokens,
                 "responseFormat": {"text": output_format},
             },
         }
         model_path = quote(self._config.api_model_id, safe="")
         envelope = self._post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model_path}:generateContent",
-            {"x-goog-api-key": self._config.api_key, "Content-Type": "application/json"}, body,
+            {"x-goog-api-key": self._config.api_key, "Content-Type": "application/json"}, body, max_output_tokens,
         )
         feedback = envelope.get("promptFeedback")
         if feedback is not None and _object(feedback).get("blockReason"):
@@ -258,7 +288,10 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
     __slots__ = ()
     _endpoint: str
 
-    def _request(self, messages: PromptMessages, schema: dict[str, object] | None) -> ProviderCompletion:
+    def _request(
+        self, messages: PromptMessages, schema: dict[str, object] | None,
+        max_output_tokens: int,
+    ) -> ProviderCompletion:
         output_format: dict[str, object] = {"type": "json_object"}
         if schema is not None:
             provider_schema = groq_response_schema(schema) if self._provider_kind is ProviderKind.GROQ else schema
@@ -272,7 +305,7 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
                 {"role": "user", "content": messages.user},
             ],
             "stream": False,
-            "max_completion_tokens": self._config.max_output_tokens,
+            "max_completion_tokens": max_output_tokens,
             "response_format": output_format,
         }
         if self._provider_kind is ProviderKind.OPENAI:
@@ -285,9 +318,11 @@ class _ChatTimetableAdapter(TimetableAIAdapter):
             if self._config.api_model_id in GROQ_GPT_OSS_MODELS:
                 body["reasoning_effort"] = "low"
                 body["include_reasoning"] = False
+            elif self._config.api_model_id == GROQ_QWEN_MODEL:
+                body["reasoning_effort"] = "none"
         envelope = self._post(self._endpoint, {
             "Authorization": f"Bearer {self._config.api_key}", "Content-Type": "application/json",
-        }, body)
+        }, body, max_output_tokens)
         choice = _single_result(envelope.get("choices"))
         partial_message = choice.get("message")
         if isinstance(partial_message, dict) and isinstance(partial_message.get("content"), str):
