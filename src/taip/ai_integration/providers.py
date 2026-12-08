@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 import json
 from urllib.parse import quote
 
+from taip.ai_integration.cloudflare_rows import build_cloudflare_rows
 from taip.ai_integration.config import (
     GEMINI_FLASH_MODEL, GEMMA_MODEL, GROQ_GPT_OSS_MODELS, GROQ_QWEN_MODEL,
     ProviderConfig, ProviderKind, provider_quota_key,
@@ -179,6 +180,12 @@ class TimetableAIAdapter(ABC):
         if self._provider_kind is ProviderKind.GROQ and self.requested_model_id == GROQ_QWEN_MODEL:
             max_output_tokens = _qwen_solve_output_limit(snapshot.data, max_output_tokens)
             self._capture_generation_parameters(max_output_tokens)
+        if self._provider_kind is ProviderKind.CLOUDFLARE and self._config.use_json_schema:
+            rows = build_cloudflare_rows(snapshot.data)
+            if rows is not None:
+                completion = self._request(rows.messages, rows.schema, max_output_tokens)
+                capture_provider_response(raw_response=completion.text, returned_model_id=completion.returned_model_id)
+                return rows.decode(completion.text, snapshot, self.model_id)
         messages = build_solution_prompt(snapshot, include_schema=not self._config.use_json_schema)
         native_schema = solution_json_schema() if self._config.use_json_schema else None
         if self._provider_kind is ProviderKind.CLOUDFLARE and native_schema is not None:

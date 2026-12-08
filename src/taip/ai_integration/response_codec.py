@@ -52,7 +52,8 @@ def _reject_constant(value: str) -> None:
     raise ValueError("Non-finite JSON number")
 
 
-def _load(raw_response: str) -> dict[str, object]:
+def load_response_object(raw_response: str) -> dict[str, object]:
+    """Read one bounded, strictly parsed provider response object."""
     if not isinstance(raw_response, str):
         raise AIResponseError("invalid_json", "$", "Expected response text.")
     if len(raw_response) > 1048576:
@@ -181,7 +182,7 @@ def parse_extraction_response(
     contract. No domain facts or missing entities are inferred here.
     """
     try:
-        payload = _load(raw_response)
+        payload = load_response_object(raw_response)
         _members(
             payload,
             allowed={"data", "missing_information", "unsupported_requirements"},
@@ -221,7 +222,7 @@ def parse_solution_response(
         if model_id != snapshot.model_id:
             raise AIResponseError("model_mismatch", "$.model_id", "Snapshot belongs to another model.")
         validate_lesson_budget(snapshot.data)
-        payload = _load(raw_response)
+        payload = load_response_object(raw_response)
         _members(payload, allowed={"assignments"}, required={"assignments"}, path="$")
         _public_result_budget(payload, 262144)
         assignments = _value(tuple[LessonAssignment, ...], payload["assignments"], "$.assignments")
