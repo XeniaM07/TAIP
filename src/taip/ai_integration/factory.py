@@ -6,7 +6,7 @@ from dataclasses import asdict
 from types import MappingProxyType
 from typing import ClassVar
 
-from taip.ai_integration.config import GROQ_QWEN_MODEL, ProviderConfig, ProviderKind, provider_quota_key
+from taip.ai_integration.config import GEMMA_MODEL, GROQ_QWEN_MODEL, ProviderConfig, ProviderKind, provider_quota_key
 from taip.ai_integration.errors import AIConfigurationError
 from taip.ai_integration.http_transport import JSONTransport
 from taip.ai_integration.monitoring import InvocationObserver
@@ -126,6 +126,8 @@ class AIProviderFactory:
                     "openai/gpt-oss-120b": "GPT-OSS 120B · Groq",
                     GROQ_QWEN_MODEL: "Qwen 3.8 27B · Groq",
                 }.get(config.api_model_id, label)
+            elif config.provider is ProviderKind.GEMINI and config.api_model_id == GEMMA_MODEL:
+                label = "Gemma 4 26B A4B · Google"
             catalog.append({
                 "model_id": config.model_id,
                 "label": label,

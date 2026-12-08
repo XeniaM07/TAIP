@@ -11,7 +11,8 @@ import json
 from urllib.parse import quote
 
 from taip.ai_integration.config import (
-    GROQ_GPT_OSS_MODELS, GROQ_QWEN_MODEL, ProviderConfig, ProviderKind, provider_quota_key,
+    GEMINI_FLASH_MODEL, GEMMA_MODEL, GROQ_GPT_OSS_MODELS, GROQ_QWEN_MODEL,
+    ProviderConfig, ProviderKind, provider_quota_key,
 )
 from taip.ai_integration.errors import (
     AIConfigurationError, AIProviderError, AIResponseError, provider_error_for_status,
@@ -187,8 +188,11 @@ class TimetableAIAdapter(ABC):
         return parse_solution_response(completion.text, snapshot=snapshot, model_id=self.model_id)
 
     def _capture_generation_parameters(self, max_output_tokens: int) -> None:
+        use_model_default = self._provider_kind is ProviderKind.OPENAI or (
+            self._provider_kind is ProviderKind.GEMINI and self.requested_model_id == GEMINI_FLASH_MODEL
+        )
         capture_provider_response(generation_parameters=GenerationParameters(
-            temperature=None if self._provider_kind is ProviderKind.OPENAI else self._config.temperature,
+            temperature=None if use_model_default else self._config.temperature,
             max_output_tokens=max_output_tokens,
             use_json_schema=self._config.use_json_schema,
         ))
@@ -225,7 +229,7 @@ class TimetableAIAdapter(ABC):
         except AIProviderError as error:
             if error.code == "rate_limit":
                 cooldown = 60.0 if error.retry_after_seconds is None else error.retry_after_seconds
-            elif error.code == "provider_unavailable":
+            elif error.code in ("provider_unavailable", "model_overloaded"):
                 cooldown = error.retry_after_seconds
             raise
         finally:
@@ -249,17 +253,27 @@ class GeminiTimetableAdapter(TimetableAIAdapter):
         self, messages: PromptMessages, schema: dict[str, object] | None,
         max_output_tokens: int,
     ) -> ProviderCompletion:
-        output_format: dict[str, object] = {"mimeType": "APPLICATION_JSON"}
-        if schema is not None:
-            output_format["schema"] = schema
+        generation: dict[str, object] = {"maxOutputTokens": max_output_tokens}
+        if self.requested_model_id == GEMMA_MODEL:
+            generation["responseMimeType"] = "application/json"
+            if schema is not None:
+                generation["responseJsonSchema"] = schema
+            generation["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+        else:
+            output_format: dict[str, object] = {"mimeType": "APPLICATION_JSON"}
+            if schema is not None:
+                output_format["schema"] = schema
+            generation["responseFormat"] = {"text": output_format}
+        if self.requested_model_id == GEMINI_FLASH_MODEL:
+            # Flash 3.6 ignores temperature. Its default medium reasoning can
+            # exhaust the output cap before returning the requested JSON.
+            generation["thinkingConfig"] = {"thinkingLevel": "MINIMAL" if messages.operation == "extract" else "LOW"}
+        else:
+            generation["temperature"] = self._config.temperature
         body = {
             "systemInstruction": {"parts": [{"text": messages.system}]},
             "contents": [{"role": "user", "parts": [{"text": messages.user}]}],
-            "generationConfig": {
-                "temperature": self._config.temperature,
-                "maxOutputTokens": max_output_tokens,
-                "responseFormat": {"text": output_format},
-            },
+            "generationConfig": generation,
         }
         model_path = quote(self._config.api_model_id, safe="")
         envelope = self._post(

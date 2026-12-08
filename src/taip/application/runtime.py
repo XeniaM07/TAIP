@@ -27,7 +27,7 @@ from taip.orchestration.timetable_execution import TimetableExecutionCoordinator
 _MOCK_MODEL_LABELS = {
     "gemini-mock": "Gemini",
     "groq-llama-mock": "GPT-OSS 120B · Groq",
-    "qwen-mock": "Qwen 3.8 27B · Groq",
+    "gemma-mock": "Gemma 4 26B A4B · Google",
 }
 
 

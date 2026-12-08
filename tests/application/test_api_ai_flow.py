@@ -26,13 +26,14 @@ class ProviderWire:
 
     def __call__(self, request):
         body = json.loads(request.content)
-        gemini = request.url.host == "generativelanguage.googleapis.com"
-        if gemini:
-            kind = "gemini"
+        google = request.url.host == "generativelanguage.googleapis.com"
+        if google:
+            kind = "gemma" if "/models/gemma-" in request.url.path else "gemini"
         else:
             assert request.url.host == "api.groq.com"
-            kind = {"openai/gpt-oss-120b": "groq", "qwen/qwen3.8-27b": "qwen"}[body["model"]]
-        user = body["contents"][0]["parts"][0]["text"] if gemini else body["messages"][-1]["content"]
+            assert body["model"] == "openai/gpt-oss-120b"
+            kind = "groq"
+        user = body["contents"][0]["parts"][0]["text"] if google else body["messages"][-1]["content"]
         operation = "extract" if "prompt" in json.loads(user) else "solve"
         with self.lock:
             self.requests.append((kind, operation))
@@ -46,10 +47,10 @@ class ProviderWire:
             payload = {"assignments": [{"response-private-marker": "never-public"}]}
         text = json.dumps(payload)
         envelope = {
-            "modelVersion": "returned-gemini",
+            "modelVersion": "returned-" + kind,
             "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
             "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 10, "totalTokenCount": 40},
-        } if gemini else {
+        } if google else {
             "model": "returned-" + kind,
             "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
             "usage": {"prompt_tokens": 30, "completion_tokens": 10, "total_tokens": 40},
@@ -58,13 +59,13 @@ class ProviderWire:
 
 
 class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
-    def runtime(self, wire, model_ids=("gemini", "groq", "qwen")):
+    def runtime(self, wire, model_ids=("gemini", "groq", "gemma")):
         transport = HTTPJSONTransport(transport=httpx.MockTransport(wire))
         self.addCleanup(transport.close)
         configs = load_provider_configs({
             "GEMINI_MODEL": "test-gemini", "GEMINI_API_KEY": "fake-never-public-gemini",
             "GROQ_MODEL": "openai/gpt-oss-120b", "GROQ_API_KEY": "fake-never-public-groq",
-            "QWEN_MODEL": "qwen/qwen3.8-27b",
+            "GEMMA_MODEL": "gemma-4-26b-a4b-it",
         })
         runtime = build_runtime([config for config in configs if config.model_id in model_ids], transport=transport)
         self.addCleanup(runtime.close)
@@ -83,7 +84,7 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(extracted.status_code, 200, extracted.text)
             self.assertEqual(extracted.json()["status"], "DRAFT")
             self.assertEqual(len(wire.requests), 3)
-            for model_id in ("gemini", "groq", "qwen"):
+            for model_id in ("gemini", "groq", "gemma"):
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)
@@ -97,42 +98,42 @@ class RealProviderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["status"], "COMPLETED")
             self.assertEqual(len(wire.requests), 6)
             await client.post(f"/api/sessions/{session_id}/extract")
-            for model_id in ("gemini", "groq", "qwen"):
+            for model_id in ("gemini", "groq", "gemma"):
                 for action in ("confirm", "solve", "verify"):
                     response = await client.post(f"/api/sessions/{session_id}/models/{model_id}/{action}?session_view=true")
                     self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(len(wire.requests), 6)
             compared = await client.get(f"/api/sessions/{session_id}/compare")
-            self.assertEqual({row["model_id"] for row in compared.json()["report"]["rows"]}, {"gemini", "groq", "qwen"})
+            self.assertEqual({row["model_id"] for row in compared.json()["report"]["rows"]}, {"gemini", "groq", "gemma"})
             catalog = await client.get("/api/runtime")
             self.assertNotIn("fake-never-public", catalog.text)
             self.assertNotIn("Explicit school timetable fixture", catalog.text)
             models = {model["model_id"]: model for model in catalog.json()["models"]}
             self.assertEqual(models["groq"]["label"], "GPT-OSS 120B · Groq")
-            self.assertEqual(models["qwen"]["label"], "Qwen 3.8 27B · Groq")
-            self.assertEqual(models["gemini"]["quota"]["requests_in_day"], 2)
-            self.assertEqual(models["groq"]["quota"]["requests_in_day"], 4)
-            self.assertEqual(models["qwen"]["quota"], models["groq"]["quota"])
+            self.assertEqual(models["gemma"]["label"], "Gemma 4 26B A4B · Google")
+            self.assertEqual(models["gemini"]["quota"]["requests_in_day"], 4)
+            self.assertEqual(models["groq"]["quota"]["requests_in_day"], 2)
+            self.assertEqual(models["gemma"]["quota"], models["gemini"]["quota"])
             self.assertEqual(len(runtime.invocations), 6)
 
     async def test_partial_provider_failure_is_reconciled_without_automatic_retry(self):
-        wire = ProviderWire({("gemini", "extract"): "rate_limit"})
+        wire = ProviderWire({("groq", "extract"): "rate_limit"})
         runtime = self.runtime(wire)
         async with self.client(runtime) as client:
             session_id = (await client.post("/api/sessions", json={"prompt": "Explicit fixture"})).json()["session_id"]
             response = await client.post(f"/api/sessions/{session_id}/extract")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["status"], "PARTIAL")
-            self.assertEqual(response.json()["models"]["qwen"]["status"], "DRAFT")
-            failed = response.json()["models"]["gemini"]
+            self.assertEqual(response.json()["models"]["gemma"]["status"], "DRAFT")
+            failed = response.json()["models"]["groq"]
             self.assertEqual(failed["status"], "FAILED")
             self.assertEqual(failed["failure"]["retry_after_seconds"], 12)
             self.assertEqual(failed["attempts"][0]["invocation"]["http_status_code"], 429)
             self.assertNotIn("private-upstream-response", response.text)
             self.assertEqual(len(wire.requests), 3)
             catalog = (await client.get("/api/runtime")).json()
-            self.assertGreater(catalog["models"][0]["quota"]["cooldown_seconds"], 0)
-            self.assertTrue(catalog["models"][0]["warnings"])
+            self.assertGreater(catalog["models"][1]["quota"]["cooldown_seconds"], 0)
+            self.assertTrue(catalog["models"][1]["warnings"])
             compared = await client.get(f"/api/sessions/{session_id}/compare")
             self.assertEqual(compared.status_code, 200)
             self.assertEqual(len(compared.json()["models"]), 3)

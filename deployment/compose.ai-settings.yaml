@@ -5,10 +5,10 @@ services:
       TAIP_LIVE_AI: "true"
       GEMINI_MODEL: ${GEMINI_MODEL:?Set the exact Gemini model ID}
       GROQ_MODEL: ${GROQ_MODEL:?Set the exact Groq model ID}
-      QWEN_MODEL: ${QWEN_MODEL:?Set the exact Qwen model ID on Groq}
-      GEMINI_JSON_SCHEMA: "${GEMINI_JSON_SCHEMA:-false}"
+      GEMMA_MODEL: ${GEMMA_MODEL:?Set the exact Gemma model ID on Google}
+      GEMINI_JSON_SCHEMA:
       GROQ_JSON_SCHEMA:
-      QWEN_JSON_SCHEMA:
+      GEMMA_JSON_SCHEMA:
       GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
       GROQ_API_KEY_FILE: /run/secrets/groq_api_key
       # An unset entry inherits the application default. An explicit value reaches the backend.
@@ -29,12 +29,17 @@ services:
       GROQ_TOKENS_PER_MINUTE:
       GROQ_MAX_CONCURRENT:
       GROQ_WARNING_FRACTION:
+      GEMMA_REQUESTS_PER_MINUTE:
+      GEMMA_REQUESTS_PER_DAY:
+      GEMMA_TOKENS_PER_MINUTE:
+      GEMMA_MAX_CONCURRENT:
+      GEMMA_WARNING_FRACTION:
+      # Existing third-provider quota settings remain effective during upgrades.
       QWEN_REQUESTS_PER_MINUTE:
       QWEN_REQUESTS_PER_DAY:
       QWEN_TOKENS_PER_MINUTE:
       QWEN_MAX_CONCURRENT:
       QWEN_WARNING_FRACTION:
-      # Existing third-provider quota settings remain effective during upgrades.
       OPENAI_REQUESTS_PER_MINUTE:
       OPENAI_REQUESTS_PER_DAY:
       OPENAI_TOKENS_PER_MINUTE:

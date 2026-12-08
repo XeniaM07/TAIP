@@ -1,7 +1,6 @@
 """Real adapters through Redis admission, protected gateway and workflow HTTP."""
 
 from collections import Counter
-import json
 from types import SimpleNamespace
 from threading import Lock
 import unittest
@@ -25,12 +24,16 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         counts, lock = Counter(), Lock()
         def provider_wire(request):
             if request.url.host == "generativelanguage.googleapis.com":
-                kind, workspace = ProviderKind.GEMINI, "gemini"
+                self.assertEqual(request.headers["x-goog-api-key"], "synthetic-private-gemini")
+                kind = ProviderKind.GEMINI
+                workspace = {
+                    "/v1beta/models/exact-gemini:generateContent": "gemini",
+                    "/v1beta/models/exact-gemma:generateContent": "gemma",
+                }[request.url.path]
             else:
                 self.assertEqual(request.url.host, "api.groq.com")
                 self.assertEqual(request.headers["Authorization"], "Bearer synthetic-private-groq")
-                kind = ProviderKind.GROQ
-                workspace = {"exact-groq": "groq", "exact-qwen": "qwen"}[json.loads(request.content)["model"]]
+                kind, workspace = ProviderKind.GROQ, "groq"
             with lock:
                 counts[workspace] += 1
                 count = counts[workspace]
@@ -43,7 +46,7 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(transport.close)
         provider_gate = RedisRateLimiter(redis, namespace="taip:test:providers")
         configs = load_provider_configs({
-            "GEMINI_MODEL": "exact-gemini", "GROQ_MODEL": "exact-groq", "QWEN_MODEL": "exact-qwen",
+            "GEMINI_MODEL": "exact-gemini", "GROQ_MODEL": "exact-groq", "GEMMA_MODEL": "exact-gemma",
             "GEMINI_API_KEY": "synthetic-private-gemini", "GROQ_API_KEY": "synthetic-private-groq",
         })
         runtime = build_runtime(configs, transport=transport, limiter=provider_gate)
@@ -67,14 +70,14 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         client, runtime, counts, gate = await self.setup_stack()
         catalog = (await client.get("/api/runtime")).json()
         self.assertEqual(catalog["mode"], "live")
-        self.assertEqual([row["model_id"] for row in catalog["models"]], ["gemini", "groq", "qwen"])
+        self.assertEqual([row["model_id"] for row in catalog["models"]], ["gemini", "groq", "gemma"])
         self.assertNotIn("synthetic-private", str(catalog))
         created = await client.post("/api/sessions", json={"prompt": PROMPT})
         self.assertEqual(created.status_code, 201, created.text)
         prefix = "/api/sessions/" + created.json()["session_id"]
         extracted = await client.post(prefix + "/extract")
         self.assertEqual(extracted.status_code, 200, extracted.text)
-        for model in ("gemini", "groq", "qwen"):
+        for model in ("gemini", "groq", "gemma"):
             for action in ("confirm", "solve", "verify", "confirm", "solve", "verify"):
                 response = await client.post(prefix + "/models/" + model + "/" + action + "?session_view=true")
                 self.assertEqual(response.status_code, 200, response.text)
@@ -86,7 +89,7 @@ class ProtectedAIOrchestrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(counts.values()), 6)
         comparison = await client.get(prefix + "/compare")
         self.assertEqual(len(comparison.json()["models"]), 3)
-        for model, requests in (("gemini", 2), ("groq", 4), ("qwen", 4)):
+        for model, requests in (("gemini", 4), ("groq", 2), ("gemma", 4)):
             self.assertEqual(runtime.workflow.providers.quota_status(model).requests_in_day, requests)
         self.assertEqual(gate.snapshot("global-http-admission").in_flight, 0)
 

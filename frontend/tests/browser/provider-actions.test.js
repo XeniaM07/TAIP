@@ -13,10 +13,10 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
 
-  const names = { gemini: 'Gemini', groq: 'GPT-OSS 120B · Groq', qwen: 'Qwen 3.8 27B · Groq' };
+  const names = { gemini: 'Gemini', groq: 'GPT-OSS 120B · Groq', gemma: 'Gemma 4 26B A4B · Google' };
   const models = Object.fromEntries(Object.keys(names).map(id => [id, { status: 'PENDING' }]));
   const session = { session_id: 'test-session', models, problem: { prompt: 'Timetable' } };
-  const cooldown = { qwen: 60 };
+  const cooldown = { groq: 60 };
   const extractions = [];
   let runtimeReads = 0;
   let geminiRequests = 0;
@@ -25,7 +25,7 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
     if (path === '/api/runtime') {
       runtimeReads++;
       return route.fulfill({ json: { mode: 'live', models: Object.entries(names).map(([id, label]) => ({
-        model_id: id, provider: id === 'qwen' ? 'groq' : id, label, quota: { cooldown_seconds: cooldown[id] || 0 },
+        model_id: id, provider: id === 'gemma' ? 'gemini' : id, label, quota: { cooldown_seconds: cooldown[id] || 0 },
       })) } });
     }
     if (path === '/api/sessions') return route.fulfill({ json: session });
@@ -35,15 +35,15 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
       for (const id of ids) {
         if (id === 'gemini') {
           geminiRequests++;
-          if (geminiRequests === 1) models[id] = { status: 'FAILED', failure: { code: 'provider_unavailable', retryable: true } };
+          if (geminiRequests === 1) models[id] = { status: 'FAILED', failure: { code: 'model_overloaded', retryable: true } };
           if (geminiRequests === 2) {
             models[id] = { status: 'FAILED', failure: { code: 'unexpected_error' }, proposal: { proposal_id: 'p' } };
             cooldown.gemini = 60;
           }
           if (geminiRequests === 3) models[id] = { status: 'DRAFT', draft: { data: {} }, proposal: { proposal_id: 'p' } };
-        } else if (id === 'groq') {
+        } else if (id === 'gemma') {
           models[id] = { status: 'DRAFT', draft: { data: {} }, proposal: { proposal_id: 'g' } };
-          cooldown.qwen = 0;
+          cooldown.groq = 0;
         } else {
           models[id] = { status: 'FAILED', failure: { code: 'request_budget_exceeded', retryable: false } };
         }
@@ -69,17 +69,17 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   assert.equal(runtimeReads, initialReads);
 
   const extract = page.getByRole('button', { name: 'Extract requirements', exact: true });
-  await select.selectOption('qwen');
+  await select.selectOption('groq');
   assert.equal(await extract.isDisabled(), true);
   await select.selectOption('gemini');
   await extract.click();
-  await page.locator('.studio-toast.is-error').getByText(/Gemini:.*temporarily unavailable/).waitFor();
+  await page.locator('.studio-toast.is-error').getByText(/Gemini:.*high demand/).waitFor();
   await page.getByRole('button', { name: 'Extract pending models (1)' }).click();
-  assert.deepEqual(extractions, [['gemini'], ['groq']]);
+  assert.deepEqual(extractions, [['gemini'], ['gemma']]);
 
-  await select.selectOption('qwen');
+  await select.selectOption('groq');
   await extract.click();
-  await page.locator('.studio-toast.is-error').getByText(/Qwen 3.8 27B.*token budget/).waitFor();
+  await page.locator('.studio-toast.is-error').getByText(/GPT-OSS 120B.*token budget/).waitFor();
   assert.equal(await page.getByRole('button', { name: /Extract (pending|for all) models/ }).count(), 0);
   await select.selectOption('gemini');
   await page.getByRole('button', { name: 'Retry extraction' }).click();
@@ -91,5 +91,5 @@ test('bulk extraction skips failed and cooling models and cached work resumes wi
   await page.getByRole('button', { name: 'Confirm requirements' }).click();
   await page.getByRole('button', { name: 'Generate timetable' }).waitFor();
   assert.equal(runtimeReads, readsBeforeResume);
-  assert.deepEqual(extractions, [['gemini'], ['groq'], ['qwen'], ['gemini'], ['gemini']]);
+  assert.deepEqual(extractions, [['gemini'], ['gemma'], ['groq'], ['gemini'], ['gemini']]);
 });

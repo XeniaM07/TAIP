@@ -50,6 +50,7 @@ _MESSAGES = {
     "local_rate_limit": "The configured AI request budget is currently exhausted.",
     "admission_unavailable": "AI quota storage is unavailable.",
     "provider_unavailable": "The AI provider is temporarily unavailable.",
+    "model_overloaded": "The selected model is experiencing high demand. Try another model or retry later.",
     "coordinator_busy": "AI execution is busy. Try again after the active operation finishes.",
     "auth_error": "The AI provider credentials were rejected.",
     "permission_denied": "The configured AI model is not available to this account.",
@@ -75,7 +76,7 @@ _MESSAGES = {
     "configuration_error": "The AI provider configuration is invalid.",
 }
 _RETRYABLE = {"timeout", "network_error", "rate_limit", "local_rate_limit",
-              "admission_unavailable", "provider_unavailable", "coordinator_busy"}
+              "admission_unavailable", "provider_unavailable", "model_overloaded", "coordinator_busy"}
 
 
 def classify_ai_failure(error: Exception) -> AICallFailure:

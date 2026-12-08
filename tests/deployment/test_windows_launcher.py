@@ -199,7 +199,7 @@ Get-TaipComposeArguments -RepositoryRoot $env:TAIP_TEST_ROOT -PrivateDirectory $
         self.desktop.joinpath("keys").write_text(
             "GEMINI_API_KEY=synthetic-gemini-key\nGROQ_API_KEY=synthetic-groq-key\n"
             "GEMINI_MODEL=vendor/gemini\n"
-            "GROQ_MODEL=vendor/groq\nQWEN_MODEL=vendor/qwen-test\n", encoding="utf-8",
+            "GROQ_MODEL=vendor/groq\nGEMMA_MODEL=vendor/gemma-test\n", encoding="utf-8",
         )
         result = self.exercise(r"""
 $script:Calls=@(); $script:Modes=@(); $script:BrowserCalls=0

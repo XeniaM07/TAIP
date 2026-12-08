@@ -13,7 +13,7 @@ from taip.deployment.setup_public import prepare_deployment
 REPOSITORY = Path(__file__).resolve().parents[2]
 DOCKER = shutil.which("docker")
 PROVIDERS = ("GEMINI", "GROQ")
-WORKSPACES = (*PROVIDERS, "QWEN")
+WORKSPACES = (*PROVIDERS, "GEMMA")
 
 
 @unittest.skipUnless(DOCKER, "Docker CLI is needed to parse Compose")
@@ -81,8 +81,7 @@ class LiveAIComposeTests(unittest.TestCase):
         self.assertNotIn("ports", core)
         for workspace in WORKSPACES:
             self.assertEqual(core["environment"][workspace + "_MODEL"], "vendor/exact-" + workspace.lower())
-            self.assertEqual(core["environment"].get(workspace + "_JSON_SCHEMA"),
-                             "false" if workspace == "GEMINI" else None)
+            self.assertIsNone(core["environment"].get(workspace + "_JSON_SCHEMA"))
         for provider in PROVIDERS:
             with self.subTest(provider=provider):
                 self.assertEqual(core["environment"][provider + "_API_KEY_FILE"], "/run/secrets/" + provider.lower() + "_api_key")
@@ -91,12 +90,13 @@ class LiveAIComposeTests(unittest.TestCase):
                 self.assertNotIn("synthetic-never-in-compose-" + provider, json.dumps(config))
 
     def test_local_live_opt_in_keeps_loopback_and_mounts_only_file_credentials(self):
-        environment = {**self.environment, "GROQ_JSON_SCHEMA": "true", "QWEN_JSON_SCHEMA": "false"}
+        environment = {**self.environment, "GROQ_JSON_SCHEMA": "true", "GEMINI_JSON_SCHEMA": "false", "GEMMA_JSON_SCHEMA": "false"}
         config = self.config("local", environment=environment)
         api = config["services"]["api"]
         self.assertEqual(api["environment"]["TAIP_LIVE_AI"], "true")
         self.assertEqual(api["environment"]["GROQ_JSON_SCHEMA"], "true")
-        self.assertEqual(api["environment"]["QWEN_JSON_SCHEMA"], "false")
+        self.assertEqual(api["environment"]["GEMINI_JSON_SCHEMA"], "false")
+        self.assertEqual(api["environment"]["GEMMA_JSON_SCHEMA"], "false")
         self.assertEqual(api["ports"][0]["host_ip"], "127.0.0.1")
         self.assertEqual(config["services"]["web"]["ports"][0]["host_ip"], "127.0.0.1")
         self.assertEqual({item["source"] for item in api["secrets"]}, {provider.lower() + "_api_key" for provider in PROVIDERS})
@@ -124,7 +124,7 @@ class LiveAIComposeTests(unittest.TestCase):
             "TAIP_AI_MAX_PROMPT_BYTES": "9000", "TAIP_AI_MAX_INPUT_BYTES": "44000",
             "TAIP_AI_MAX_REQUEST_BYTES": "80000",
         }
-        for prefix in (*WORKSPACES, "OPENAI", "OPENROUTER"):
+        for prefix in (*WORKSPACES, "QWEN", "OPENAI", "OPENROUTER"):
             for name, value in (("REQUESTS_PER_MINUTE", "3"), ("REQUESTS_PER_DAY", "8"),
                                 ("TOKENS_PER_MINUTE", "24000"), ("MAX_CONCURRENT", "1"),
                                 ("WARNING_FRACTION", "0.5")):

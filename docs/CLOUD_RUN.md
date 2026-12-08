@@ -1,6 +1,6 @@
 # TAIP Live on Cloud Run
 
-The Cloud Run image serves the React frontend and the FastAPI backend at the same HTTPS address. The browser uses the shared demo login. Gemini receives requests through Google's API. GPT-OSS and Qwen use Groq's API and share the same credential.
+The Cloud Run image serves the React frontend and the FastAPI backend at the same HTTPS address. The browser uses the shared demo login. Gemini and Gemma use Google's API and share one credential. GPT-OSS uses Groq's API.
 
 ## Project and secrets
 
@@ -35,7 +35,7 @@ The example permits unauthenticated invocation at Google's HTTPS ingress. The TA
 
 ```powershell
 $serviceAccount = '<runtime-service-account-email>'
-$models = 'GEMINI_MODEL=gemini-3.5-flash-lite,GROQ_MODEL=openai/gpt-oss-120b,QWEN_MODEL=qwen/qwen3.8-27b'
+$models = 'GEMINI_MODEL=gemini-3.6-flash,GROQ_MODEL=openai/gpt-oss-120b,GEMMA_MODEL=gemma-4-26b-a4b-it'
 gcloud run deploy taip --project $project --region $region --image $image `
   --service-account $serviceAccount --allow-unauthenticated `
   --min 0 --max 1 --concurrency 4 --cpu 1 --memory 512Mi --timeout 300 `
@@ -43,16 +43,17 @@ gcloud run deploy taip --project $project --region $region --image $image `
   --update-secrets 'TAIP_ACCESS_TOKEN=taip-access-token:1,GEMINI_API_KEY=taip-gemini-api-key:1,GROQ_API_KEY=taip-groq-api-key:1'
 ```
 
-## Upgrade a service using direct OpenAI
+## Upgrade a service using Qwen
 
-Deploy the new image to the existing service and region. Qwen uses the existing Groq secret binding. The command removes the old OpenAI binding from the new revision. Quota settings with a `QWEN_` prefix take precedence over `OPENAI_`, then `OPENROUTER_`. GPT-OSS and Qwen share the tighter limits configured for their Groq account. [Cloud Run deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
+Deploy the new image to the existing service and region. Gemma uses the existing `GEMINI_API_KEY` binding. The third workspace reads quota settings in precedence order from `GEMMA_`, `QWEN_`, `OPENAI_`, then `OPENROUTER_`. Gemini and Gemma share the tighter limits configured for their Google credential. GPT-OSS keeps the previous effective Groq budget, including any tighter legacy third-workspace limits. [Cloud Run deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
 
 ```powershell
 gcloud run deploy taip --project $project --region $region --image $image `
-  --remove-env-vars 'OPENAI_MODEL,OPENAI_JSON_SCHEMA' `
-  --update-env-vars QWEN_MODEL=qwen/qwen3.8-27b `
-  --remove-secrets OPENAI_API_KEY
+  --remove-env-vars 'QWEN_MODEL,QWEN_JSON_SCHEMA,GEMINI_JSON_SCHEMA,GEMMA_JSON_SCHEMA' `
+  --update-env-vars 'GEMINI_MODEL=gemini-3.6-flash,GEMMA_MODEL=gemma-4-26b-a4b-it'
 ```
+
+Removing previous schema flags selects native structured output for Gemini 3.6 Flash and the inline schema for Gemma 4 26B A4B.
 
 ## Check the live application
 

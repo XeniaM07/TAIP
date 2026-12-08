@@ -91,27 +91,35 @@ def _read_bounded_envelope(
     return _decode_envelope(bytes(content))
 
 
+def _vendor_error(response: httpx.Response, deadline: float, max_bytes: int) -> dict[str, object]:
+    try:
+        envelope = _read_bounded_envelope(response, deadline=deadline, max_bytes=min(8192, max_bytes))
+    except (AIProviderError, httpx.RequestError):
+        return {}
+    error = envelope.get("error")
+    return error if isinstance(error, dict) else {}
+
+
 def _response_error(response: httpx.Response, *, deadline: float, max_bytes: int) -> AIProviderError:
+    host = response.request.url.host
+    retry_after = _retry_after(response.headers.get("Retry-After"))
+    if response.status_code == 503 and host == "generativelanguage.googleapis.com":
+        error = _vendor_error(response, deadline, max_bytes)
+        message = error.get("message")
+        if error.get("status") == "UNAVAILABLE" and isinstance(message, str) and "high demand" in message.lower():
+            return AIProviderError("model_overloaded", status_code=503, retry_after_seconds=retry_after)
     # OpenAI uses HTTP 429 for both throttling and exhausted account credit.
-    if response.status_code == 429 and response.request.url.host == "api.openai.com":
-        try:
-            envelope = _read_bounded_envelope(response, deadline=deadline, max_bytes=min(8192, max_bytes))
-        except (AIProviderError, httpx.RequestError):
-            pass
-        else:
-            error = envelope.get("error")
-            if isinstance(error, dict):
-                code = error.get("code")
-                if code == "credit_balance_exhausted":
-                    return AIProviderError("credit_balance_exhausted", status_code=429)
-                if code in ("organization_spend_limit_exceeded", "project_spend_limit_exceeded",
-                            "api_key_spend_limit_exceeded"):
-                    return AIProviderError("spend_limit_exceeded", status_code=429)
-                if code in ("insufficient_quota", "billing_hard_limit_reached", "organization_usage_limit_exceeded") or error.get("type") == "insufficient_quota":
-                    return AIProviderError("quota_exceeded", status_code=429)
-    return provider_error_for_status(
-        response.status_code, retry_after_seconds=_retry_after(response.headers.get("Retry-After")),
-    )
+    if response.status_code == 429 and host == "api.openai.com":
+        error = _vendor_error(response, deadline, max_bytes)
+        code = error.get("code")
+        if code == "credit_balance_exhausted":
+            return AIProviderError("credit_balance_exhausted", status_code=429)
+        if code in ("organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+                    "api_key_spend_limit_exceeded"):
+            return AIProviderError("spend_limit_exceeded", status_code=429)
+        if code in ("insufficient_quota", "billing_hard_limit_reached", "organization_usage_limit_exceeded") or error.get("type") == "insufficient_quota":
+            return AIProviderError("quota_exceeded", status_code=429)
+    return provider_error_for_status(response.status_code, retry_after_seconds=retry_after)
 
 
 class HTTPJSONTransport:

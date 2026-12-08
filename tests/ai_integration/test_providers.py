@@ -111,6 +111,46 @@ class TimetableProviderTests(unittest.TestCase):
         self.assertIn("JSON", body["systemInstruction"]["parts"][0]["text"])
         self.assertEqual(json.loads(body["contents"][0]["parts"][0]["text"]), {"prompt": "Elevi români: \"IX A\"\n"})
 
+    def test_gemini_flash_reserves_more_reasoning_for_solving_within_the_same_ceiling(self):
+        kind = ProviderKind.GEMINI
+        config = ProviderConfig("gemini", kind, "gemini-3.6-flash", "test-only", max_output_tokens=4096,
+                                use_json_schema=True)
+        transport = RecordingTransport(completion(kind), completion(kind, '{"assignments":[]}'))
+        records = []
+        adapter = self.providers.GeminiTimetableAdapter(config, transport, observer=records.append)
+        adapter.extract(OriginalProblem("sample", "Nine lessons."))
+        adapter.solve(self.snapshot(kind))
+        for request, level, invocation in zip(transport.requests, ("MINIMAL", "LOW"), records, strict=True):
+            body = request["body"]
+            controls = body["generationConfig"]
+            self.assertEqual(controls["thinkingConfig"], {"thinkingLevel": level})
+            self.assertEqual(controls["maxOutputTokens"], 4096)
+            self.assertIn("schema", controls["responseFormat"]["text"])
+            self.assertNotIn("temperature", controls)
+            self.assertIsNone(invocation.generation_parameters.temperature)
+
+    def test_gemma_supports_inline_and_explicit_native_json_with_minimal_thinking(self):
+        from taip.ai_integration.response_schema import solution_json_schema
+
+        kind = ProviderKind.GEMINI
+        for native in (True, False):
+            with self.subTest(native=native):
+                config = ProviderConfig("gemma", kind, "gemma-4-26b-a4b-it", "test-only", use_json_schema=native)
+                transport = RecordingTransport(completion(kind, '{"assignments":[]}'))
+                provider = self.providers.GeminiTimetableAdapter(config, transport)
+                provider.solve(replace(self.snapshot(kind), model_id="gemma"))
+                body = transport.requests[0]["body"]
+                controls = body["generationConfig"]
+                self.assertEqual(controls["thinkingConfig"], {"thinkingLevel": "MINIMAL"})
+                self.assertEqual(controls["responseMimeType"], "application/json")
+                self.assertEqual(controls["temperature"], 0.0)
+                self.assertNotIn("responseFormat", controls)
+                if native:
+                    self.assertEqual(controls["responseJsonSchema"], solution_json_schema())
+                else:
+                    self.assertNotIn("responseJsonSchema", controls)
+                    self.assertIn("Output JSON Schema:", body["systemInstruction"]["parts"][0]["text"])
+
     def test_chat_requests_pin_model_and_completion_budget_at_the_direct_endpoints(self):
         for kind, url in (
             (ProviderKind.GROQ, "https://api.groq.com/openai/v1/chat/completions"),
@@ -169,33 +209,26 @@ class TimetableProviderTests(unittest.TestCase):
                     self.assertIs(body["response_format"]["json_schema"]["strict"], True)
                     self.assertEqual(body["response_format"]["json_schema"]["schema"], solution_json_schema())
 
-    def test_qwen_uses_shared_groq_header_native_schema_and_a_bounded_completion(self):
+    def test_gemma_uses_the_google_credential_shared_quota_and_bounded_completion(self):
         from taip.ai_integration.config import load_provider_configs
         from taip.ai_integration.factory import AIProviderFactory
         from tests.ai_integration.test_config import provider_environment
 
         for configured, expected in ((8192, 4096), (2048, 2048)):
             with self.subTest(max_output_tokens=configured):
-                environment = provider_environment() | {
-                    "GROQ_MODEL": "openai/gpt-oss-120b", "TAIP_AI_MAX_OUTPUT_TOKENS": str(configured),
-                }
-                transport = RecordingTransport(completion(ProviderKind.GROQ))
+                environment = provider_environment() | {"TAIP_AI_MAX_OUTPUT_TOKENS": str(configured)}
+                transport = RecordingTransport(completion(ProviderKind.GEMINI))
                 factory = AIProviderFactory(load_provider_configs(environment), transport=transport)
-                result = factory.get_provider("qwen").extract(OriginalProblem("p", "One class."))
-                self.assertEqual(result.model_id, "qwen")
+                result = factory.get_provider("gemma").extract(OriginalProblem("p", "One class."))
+                self.assertEqual(result.model_id, "gemma")
                 request = transport.requests[0]
-                self.assertEqual(request["url"], "https://api.groq.com/openai/v1/chat/completions")
-                self.assertEqual(request["headers"]["Authorization"], "Bearer fake-groq-secret")
-                body = request["body"]
-                self.assertEqual(body["model"], "qwen/qwen3.8-27b")
-                self.assertEqual(body["reasoning_effort"], "none")
-                self.assertEqual(body["max_completion_tokens"], expected)
-                self.assertIs(body["response_format"]["json_schema"]["strict"], True)
-                self.assertEqual(factory.quota_status("groq"), factory.quota_status("qwen"))
-                self.assertEqual(factory.quota_status("groq").requests_in_day, 1)
-                catalog = factory.model_catalog()
-                self.assertEqual([model["label"] for model in catalog[1:]], ["GPT-OSS 120B · Groq", "Qwen 3.8 27B · Groq"])
-                self.assertEqual(catalog[-1]["provider"], "groq")
+                self.assertEqual(request["url"], "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-26b-a4b-it:generateContent")
+                self.assertEqual(request["headers"]["x-goog-api-key"], "fake-gemini-secret")
+                self.assertEqual(request["body"]["generationConfig"]["maxOutputTokens"], expected)
+                self.assertEqual(factory.quota_status("gemini"), factory.quota_status("gemma"))
+                self.assertEqual(factory.quota_status("gemma").requests_in_day, 1)
+                self.assertEqual(factory.quota_status("groq").requests_in_day, 0)
+                self.assertNotIn("qwen", factory.MODEL_IDS)
 
     def test_qwen_solve_budget_tracks_assignments_and_ids_within_the_free_output_limit(self):
         from taip.ai_integration.rate_limits import RateLimiter

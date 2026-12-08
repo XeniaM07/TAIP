@@ -15,7 +15,7 @@ def provider_environment():
         "GEMINI_MODEL": "gemini/vendor-model-v1",
         "GROQ_API_KEY": "fake-groq-secret",
         "GROQ_MODEL": "vendor/exact-model:free",
-        "QWEN_MODEL": "qwen/qwen3.8-27b",
+        "GEMMA_MODEL": "gemma-4-26b-a4b-it",
     }
 
 
@@ -135,19 +135,19 @@ class ProviderConfigurationTests(unittest.TestCase):
         before = dict(environment)
         configs = self.config.load_provider_configs(environment)
         self.assertIsInstance(configs, tuple)
-        self.assertEqual(tuple(config.model_id for config in configs), ("gemini", "groq", "qwen"))
+        self.assertEqual(tuple(config.model_id for config in configs), ("gemini", "groq", "gemma"))
         self.assertEqual(tuple(config.provider for config in configs), (
             self.config.ProviderKind.GEMINI,
             self.config.ProviderKind.GROQ,
-            self.config.ProviderKind.GROQ,
+            self.config.ProviderKind.GEMINI,
         ))
         self.assertEqual(tuple(config.api_model_id for config in configs), (
-            "gemini/vendor-model-v1", "vendor/exact-model:free", "qwen/qwen3.8-27b",
+            "gemini/vendor-model-v1", "vendor/exact-model:free", "gemma-4-26b-a4b-it",
         ))
         self.assertEqual(tuple(config.api_key for config in configs), (
-            "fake-gemini-secret", "fake-groq-secret", "fake-groq-secret",
+            "fake-gemini-secret", "fake-groq-secret", "fake-gemini-secret",
         ))
-        self.assertEqual(tuple(config.use_json_schema for config in configs), (False, False, True))
+        self.assertEqual(tuple(config.use_json_schema for config in configs), (False, False, False))
         self.assertEqual(environment, before)
 
     def test_loader_reports_missing_or_invalid_required_variables_safely(self):
@@ -176,7 +176,7 @@ class ProviderConfigurationTests(unittest.TestCase):
             "TAIP_AI_MAX_RESPONSE_BYTES": "4096",
             "GEMINI_JSON_SCHEMA": "true",
             "GROQ_JSON_SCHEMA": "false",
-            "QWEN_JSON_SCHEMA": "true",
+            "GEMMA_JSON_SCHEMA": "true",
             "UNRELATED_PROVIDER_API_KEY": "ignored-fake-secret",
         }
         before = dict(environment)
@@ -206,21 +206,30 @@ class ProviderConfigurationTests(unittest.TestCase):
                     self.assertIsNone(caught.exception.__cause__)
 
     def test_model_specific_schema_defaults_allow_explicit_overrides(self):
+        google_settings = provider_environment() | {"GEMINI_MODEL": self.config.GEMINI_FLASH_MODEL}
+        gemini, _, gemma = self.config.load_provider_configs(google_settings)
+        self.assertTrue(gemini.use_json_schema)
+        self.assertFalse(gemma.use_json_schema)
+        gemini, _, gemma = self.config.load_provider_configs(google_settings | {
+            "GEMINI_JSON_SCHEMA": "false", "GEMMA_JSON_SCHEMA": "true",
+        })
+        self.assertFalse(gemini.use_json_schema)
+        self.assertTrue(gemma.use_json_schema)
         for groq_model in ("openai/gpt-oss-20b", "openai/gpt-oss-120b"):
             with self.subTest(groq_model=groq_model):
                 environment = provider_environment() | {"GROQ_MODEL": groq_model}
-                gemini, groq, qwen = self.config.load_provider_configs(environment)
+                gemini, groq, gemma = self.config.load_provider_configs(environment)
                 self.assertFalse(gemini.use_json_schema)
                 self.assertTrue(groq.use_json_schema)
-                self.assertTrue(qwen.use_json_schema)
-                _, groq, qwen = self.config.load_provider_configs(environment | {
-                    "GROQ_JSON_SCHEMA": "false", "QWEN_JSON_SCHEMA": "false",
+                self.assertFalse(gemma.use_json_schema)
+                _, groq, gemma = self.config.load_provider_configs(environment | {
+                    "GROQ_JSON_SCHEMA": "false", "GEMMA_JSON_SCHEMA": "false",
                 })
                 self.assertFalse(groq.use_json_schema)
-                self.assertFalse(qwen.use_json_schema)
+                self.assertFalse(gemma.use_json_schema)
 
     def test_loader_schema_flags_accept_only_lowercase_true_or_false(self):
-        for field in ("GEMINI_JSON_SCHEMA", "GROQ_JSON_SCHEMA", "QWEN_JSON_SCHEMA"):
+        for field in ("GEMINI_JSON_SCHEMA", "GROQ_JSON_SCHEMA", "GEMMA_JSON_SCHEMA"):
             for value in ("TRUE", "False", " true", "false ", "1", "0", "", True, False):
                 with self.subTest(field=field, value=value):
                     with self.assertRaises(self.error) as caught:
@@ -237,7 +246,7 @@ class ProviderConfigurationTests(unittest.TestCase):
         self.assertEqual(first[0].api_model_id, "gemini/vendor-model-v1")
         self.assertEqual(second[0].api_model_id, "changed-at-call-time")
 
-    def test_third_model_and_groq_share_the_tightest_configured_caps(self):
+    def test_google_models_share_a_budget_and_old_service_caps_survive_migration(self):
         old_controls = {
             "OPENROUTER_REQUESTS_PER_MINUTE": "2", "OPENROUTER_REQUESTS_PER_DAY": "10",
             "OPENROUTER_TOKENS_PER_MINUTE": "4000", "OPENROUTER_MAX_CONCURRENT": "1",
@@ -246,10 +255,12 @@ class ProviderConfigurationTests(unittest.TestCase):
         env = provider_environment() | old_controls | {
             "OPENAI_REQUESTS_PER_DAY": "4", "GROQ_REQUESTS_PER_MINUTE": "1", "QWEN_TOKENS_PER_MINUTE": "3500",
         }
-        _, groq, qwen = self.config.load_provider_configs(env)
-        self.assertEqual(qwen.rate_limits, self.config.RateLimitPolicy(1, 4, 3500, 1, 0.5))
-        self.assertEqual(groq.rate_limits, qwen.rate_limits)
-        self.assertEqual(self.config.provider_quota_key(groq), self.config.provider_quota_key(qwen))
+        gemini, groq, gemma = self.config.load_provider_configs(env)
+        self.assertEqual(groq.rate_limits, self.config.RateLimitPolicy(1, 4, 3500, 1, 0.5))
+        self.assertEqual(gemma.rate_limits, self.config.RateLimitPolicy(2, 4, 3500, 1, 0.5))
+        self.assertEqual(gemini.rate_limits, gemma.rate_limits)
+        self.assertEqual(self.config.provider_quota_key(gemini), self.config.provider_quota_key(gemma))
+        self.assertNotEqual(self.config.provider_quota_key(groq), self.config.provider_quota_key(gemma))
         with self.assertRaises(self.error) as caught:
             self.config.load_provider_configs(provider_environment() | {"OPENROUTER_TOKENS_PER_MINUTE": "0"})
         self.assertEqual(caught.exception.field, "OPENROUTER_TOKENS_PER_MINUTE")
@@ -264,24 +275,32 @@ class ProviderConfigurationTests(unittest.TestCase):
               "OPENAI_REQUESTS_PER_DAY": "400"}, 300),
         ):
             with self.subTest(settings=settings):
-                _, groq, qwen = self.config.load_provider_configs(provider_environment() | settings)
+                gemini, groq, gemma = self.config.load_provider_configs(provider_environment() | settings)
                 self.assertEqual(groq.rate_limits.requests_per_day, expected)
-                self.assertEqual(qwen.rate_limits, groq.rate_limits)
+                self.assertEqual(gemma.rate_limits, gemini.rate_limits)
 
-    def test_legacy_secrets_and_model_do_not_substitute_for_groq_credentials_or_qwen_model(self):
+    def test_legacy_secrets_and_model_do_not_substitute_for_groq_credentials_or_gemma_model(self):
         env = provider_environment() | {
             "OPENAI_API_KEY": "old-openai", "OPENROUTER_API_KEY": "old-router",
             "OPENAI_MODEL": "old-model", "OPENROUTER_MODEL": "old-router-model",
         }
-        for field in ("GROQ_API_KEY", "QWEN_MODEL"):
+        for field in ("GROQ_API_KEY", "GEMMA_MODEL"):
             with self.assertRaises(self.error) as caught:
                 self.config.load_provider_configs({key: value for key, value in env.items() if key != field})
             self.assertEqual(caught.exception.field, field)
 
-    def test_qwen_slot_cannot_duplicate_the_other_groq_model(self):
+    def test_explicit_gemma_limit_does_not_change_the_groq_budget(self):
+        gemini, groq, gemma = self.config.load_provider_configs(provider_environment() | {
+            "GEMMA_REQUESTS_PER_DAY": "12", "QWEN_REQUESTS_PER_DAY": "33", "GEMINI_REQUESTS_PER_DAY": "20",
+        })
+        self.assertEqual(gemini.rate_limits.requests_per_day, 12)
+        self.assertEqual(gemma.rate_limits, gemini.rate_limits)
+        self.assertEqual(groq.rate_limits.requests_per_day, 33)
+
+    def test_gemma_slot_cannot_duplicate_the_other_google_model(self):
         with self.assertRaises(self.error) as caught:
-            self.config.load_provider_configs(provider_environment() | {"GROQ_MODEL": "qwen/qwen3.8-27b"})
-        self.assertEqual(caught.exception.field, "QWEN_MODEL")
+            self.config.load_provider_configs(provider_environment() | {"GEMINI_MODEL": "gemma-4-26b-a4b-it"})
+        self.assertEqual(caught.exception.field, "GEMMA_MODEL")
 
     def test_import_does_not_read_environment(self):
         name = "taip.ai_integration._config_import_test"

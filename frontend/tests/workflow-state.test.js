@@ -11,15 +11,15 @@ test('live mode starts empty and runtime catalog supplies IDs and labels', () =>
   assert.deepEqual(modelCatalog({ models: [{ model_id: 'live/model', label: 'Live model' }] }), [{ model_id: 'live/model', label: 'Live model' }]);
 });
 
-test('comparison keeps both Groq-hosted models and their public catalog labels', () => {
+test('comparison keeps both Google-hosted models and their public catalog labels', () => {
   const models = [
-    { model_id: 'groq', provider: 'groq', label: 'GPT-OSS 120B · Groq' },
-    { model_id: 'qwen', provider: 'groq', label: 'Qwen 3.8 27B · Groq' },
+    { model_id: 'gemini', provider: 'gemini', label: 'Gemini' },
+    { model_id: 'gemma', provider: 'gemini', label: 'Gemma 4 26B A4B · Google' },
   ];
-  const state = session('s', { groq: { status: 'DRAFT' }, qwen: { status: 'COMPLETED' } });
+  const state = session('s', { gemini: { status: 'DRAFT' }, gemma: { status: 'COMPLETED' } });
   const result = comparisonRows(modelCatalog({ mode: 'live', models }, state), state, {});
   assert.deepEqual(result.map(({ label, status }) => [label, status]), [
-    ['GPT-OSS 120B · Groq', 'DRAFT'], ['Qwen 3.8 27B · Groq', 'COMPLETED'],
+    ['Gemini', 'DRAFT'], ['Gemma 4 26B A4B · Google', 'COMPLETED'],
   ]);
 });
 
@@ -157,5 +157,6 @@ test('failure feedback identifies account credit, spending and transient service
   assert.match(failureMessage({ code: 'spend_limit_exceeded' }), /spending limit/);
   assert.doesNotMatch(failureMessage({ code: 'quota_exceeded' }), /credits|OpenAI/);
   assert.match(failureMessage({ code: 'provider_unavailable' }), /temporarily unavailable/);
+  assert.match(failureMessage({ code: 'model_overloaded' }), /high demand/);
   assert.doesNotMatch(failureMessage({ code: 'unknown', message: 'private vendor detail' }), /private vendor/);
 });

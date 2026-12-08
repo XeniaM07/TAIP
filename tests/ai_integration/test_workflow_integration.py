@@ -148,7 +148,7 @@ class WorkflowAIIntegrationTests(unittest.TestCase):
 
         def handler(request):
             if request.url.host == "generativelanguage.googleapis.com":
-                kind, model = ProviderKind.GEMINI, "gemini"
+                kind, model = ProviderKind.GEMINI, request.url.path
             else:
                 self.assertEqual(request.url.host, "api.groq.com")
                 kind, model = ProviderKind.GROQ, json.loads(request.content)["model"]

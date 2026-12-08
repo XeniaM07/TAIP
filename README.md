@@ -4,7 +4,7 @@ TrustTable is a school timetable studio built for the **AI-Assisted Mathematical
 
 ## Scope
 
-The application starts with mock models by default. Live deployments offer three independent timetable workspaces: Gemini, GPT-OSS on Groq, and Qwen on Groq. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
+The application starts with mock models by default. Live deployments offer three independent timetable workspaces: Gemini and Gemma on Google, and GPT-OSS on Groq. On Windows, run `Start-TrustTable.cmd` to open the protected local HTTPS profile.
 
 ## Requirements
 
@@ -77,9 +77,9 @@ Open `http://localhost:8081` for the React app and `http://localhost:8000/docs` 
 
 For live Docker runs, copy [the provider configuration example](deployment/providers.env.example) outside the checkout. Set each key file path to an absolute path on the Docker host. Start the local stack with `docker compose --env-file <private-provider-env> -f compose.yaml -f compose.local.ai.yaml up --build`. The protected stack uses `compose.public.yaml` and `compose.public.ai.yaml`, with the private `public.env` loaded before the provider environment file.
 
-The Windows launcher reads `keys` (or `keys.txt`) on the Desktop. Supply `GEMINI_API_KEY` and `GROQ_API_KEY` for live mode. GPT-OSS and Qwen share the Groq credential and account limits. Each keeps its own draft, solution and verification result. Qwen defaults to `qwen/qwen3.8-27b`. Set `QWEN_MODEL` to override it.
+The Windows launcher reads `keys` (or `keys.txt`) on the Desktop. Supply `GEMINI_API_KEY` and `GROQ_API_KEY` for live mode. Gemini and Gemma use the same Google credential. Each workspace keeps its own draft, solution and verification result. The launcher defaults to `gemini-3.6-flash` and `gemma-4-26b-a4b-it` on Google and `openai/gpt-oss-120b` on Groq. Set `GEMINI_MODEL`, `GEMMA_MODEL`, or `GROQ_MODEL` to override the corresponding default.
 
-Existing Desktop files with Gemini and Groq credentials work as they are. In the private `providers.env`, `QWEN_` quota settings override the former `OPENAI_` and `OPENROUTER_` settings for the third workspace. The shared Groq account uses the tighter of the GPT-OSS and Qwen limits. If this changes a custom limit already recorded in Redis, new requests can be rejected until the old accounting state expires. Keep the recorded usage during that transition.
+Existing Desktop files with Gemini and Groq credentials work as they are. An existing `GEMINI_MODEL` override still takes precedence over the new launcher default. In the private `providers.env`, the third workspace reads quota settings in precedence order from `GEMMA_`, `QWEN_`, `OPENAI_`, then `OPENROUTER_`. The shared Google credential uses the tighter of the Gemini and Gemma limits. GPT-OSS retains the tighter of its Groq limits and the previous third-workspace limits, including their defaults. If a custom limit changes while Redis still holds usage under the old policy, new requests can be rejected until that accounting state expires. Keep the recorded usage during the transition.
 
 ### Architecture and monitoring
 

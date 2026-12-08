@@ -148,6 +148,22 @@ class HTTPTransportTests(unittest.TestCase):
         self.assertEqual(stream.read_count, 2)
         self.assertTrue(stream.closed)
 
+    def test_google_overload_is_retryable_and_only_projects_known_details(self):
+        from taip.common.ai_execution import classify_ai_failure
+
+        for message, code in (("The model is experiencing high demand. private detail", "model_overloaded"),
+                              ("An internal service is unavailable. private detail", "provider_unavailable")):
+            with self.subTest(message=message):
+                transport = self.make_transport(lambda request: httpx.Response(
+                    503, headers={"Retry-After": "9"}, json={"error": {"status": "UNAVAILABLE", "message": message}}))
+                with self.assertRaises(self.error) as caught:
+                    self.post(transport, url="https://generativelanguage.googleapis.com/v1beta/models/example:generateContent")
+                failure = classify_ai_failure(caught.exception)
+                self.assertEqual(failure.code, code)
+                self.assertTrue(failure.retryable)
+                self.assertEqual(failure.retry_after_seconds, 9)
+                self.assertNotIn("private detail", failure.message)
+
     def test_retryable_reports_transient_conditions_only(self):
         for code in ("timeout", "network_error", "rate_limit", "provider_unavailable"):
             self.assertTrue(self.error(code).retryable)

@@ -19,6 +19,8 @@ class ProviderKind(str, Enum):
     OPENAI = "openai"
 
 
+GEMINI_FLASH_MODEL = "gemini-3.6-flash"
+GEMMA_MODEL = "gemma-4-26b-a4b-it"
 GROQ_GPT_OSS_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
 
@@ -136,13 +138,9 @@ def _rate_policy(environment: Mapping[str, str], *prefixes: str) -> RateLimitPol
         raise AIConfigurationError(option_names[error.field]) from None
 
 
-def _groq_rate_policy(environment: Mapping[str, str]) -> RateLimitPolicy:
-    groq = _rate_policy(environment, "GROQ")
-    qwen = _rate_policy(environment, "QWEN", "OPENAI", "OPENROUTER")
-    # Both slots spend the same credential. A looser setting on one slot must
-    # preserve the other slot's effective cap, including its default.
+def _tightest_policy(first: RateLimitPolicy, second: RateLimitPolicy) -> RateLimitPolicy:
     return RateLimitPolicy(**{
-        option.name: min(getattr(groq, option.name), getattr(qwen, option.name))
+        option.name: min(getattr(first, option.name), getattr(second, option.name))
         for option in fields(RateLimitPolicy)
     })
 
@@ -150,9 +148,9 @@ def _groq_rate_policy(environment: Mapping[str, str]) -> RateLimitPolicy:
 def load_provider_configs(
     environment: Mapping[str, str] | None = None,
 ) -> tuple[ProviderConfig, ...]:
-    """Load the Gemini, primary Groq, and Qwen slots from explicit environment settings.
+    """Load Gemini, GPT-OSS on Groq, and Gemma from explicit environment settings.
 
-    All three model slugs are required. The Groq-hosted models share one
+    All three model slugs are required. The Google-hosted models share one
     credential and one account budget. Each service credential is supplied inline
     or through an explicit *_API_KEY_FILE, never both. No dotenv state is merged;
     an explicit mapping never falls back to the ambient environment.
@@ -177,6 +175,12 @@ def load_provider_configs(
         "max_request_bytes": "TAIP_AI_MAX_REQUEST_BYTES",
     }
     configs = []
+    # Keep the effective budget previously enforced on the Groq credential.
+    legacy_slot_limits = _rate_policy(source, "QWEN", "OPENAI", "OPENROUTER")
+    groq_limits = _tightest_policy(_rate_policy(source, "GROQ"), legacy_slot_limits)
+    google_limits = _tightest_policy(
+        _rate_policy(source, "GEMINI"), _rate_policy(source, "GEMMA", "QWEN", "OPENAI", "OPENROUTER"),
+    )
     for provider in (ProviderKind.GEMINI, ProviderKind.GROQ):
         prefix = provider.value.upper()
         key_name, file_name = f"{prefix}_API_KEY", f"{prefix}_API_KEY_FILE"
@@ -202,10 +206,10 @@ def load_provider_configs(
         api_model_id = _require_string(source.get(f"{prefix}_MODEL"), f"{prefix}_MODEL")
         use_json_schema = _schema_option(
             source, f"{prefix}_JSON_SCHEMA",
-            default=provider is ProviderKind.GROQ and api_model_id in GROQ_GPT_OSS_MODELS,
+            default=(provider is ProviderKind.GROQ and api_model_id in GROQ_GPT_OSS_MODELS
+                     or provider is ProviderKind.GEMINI and api_model_id == GEMINI_FLASH_MODEL),
         )
-        rate_limits = (_groq_rate_policy(source)
-                       if provider is ProviderKind.GROQ else _rate_policy(source, prefix))
+        rate_limits = groq_limits if provider is ProviderKind.GROQ else google_limits
         try:
             config = ProviderConfig(
                 model_id=provider.value,
@@ -220,20 +224,19 @@ def load_provider_configs(
             field_name = {"api_model_id": f"{prefix}_MODEL", "api_key": f"{prefix}_API_KEY"}.get(error.field)
             raise AIConfigurationError(field_name or control_fields.get(error.field, error.field)) from None
         configs.append(config)
-    groq = configs[-1]
-    qwen_model = _require_string(source.get("QWEN_MODEL"), "QWEN_MODEL")
-    if qwen_model == groq.api_model_id:
-        raise AIConfigurationError("QWEN_MODEL")
+    gemini = configs[0]
+    gemma_model = _require_string(source.get("GEMMA_MODEL"), "GEMMA_MODEL")
+    if gemma_model == gemini.api_model_id:
+        raise AIConfigurationError("GEMMA_MODEL")
     try:
-        qwen = replace(
-            groq, model_id="qwen", api_model_id=qwen_model,
-            # Leave room for the input on Qwen's free 8K tokens/minute tier.
-            max_output_tokens=min(groq.max_output_tokens, 4096),
-            use_json_schema=_schema_option(source, "QWEN_JSON_SCHEMA", default=qwen_model == GROQ_QWEN_MODEL),
+        gemma = replace(
+            gemini, model_id="gemma", api_model_id=gemma_model,
+            max_output_tokens=min(gemini.max_output_tokens, 4096),
+            use_json_schema=_schema_option(source, "GEMMA_JSON_SCHEMA", default=False),
         )
     except AIConfigurationError as error:
         if error.field == "api_model_id":
-            raise AIConfigurationError("QWEN_MODEL") from None
+            raise AIConfigurationError("GEMMA_MODEL") from None
         raise
-    configs.append(qwen)
+    configs.append(gemma)
     return tuple(configs)

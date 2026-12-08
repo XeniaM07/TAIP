@@ -17,7 +17,7 @@ class CloudRunTests(unittest.TestCase):
             (frontend / "assets").mkdir()
             (frontend / "index.html").write_text("<h1>TAIP</h1>", encoding="utf-8")
             model_environment = {
-                "GEMINI_MODEL": "gemini-test", "GROQ_MODEL": "groq-test", "QWEN_MODEL": "qwen-test",
+                "GEMINI_MODEL": "gemini-test", "GROQ_MODEL": "groq-test", "GEMMA_MODEL": "gemma-test",
                 "GEMINI_API_KEY": "fake-gemini-key", "GROQ_API_KEY": "fake-groq-key",
             }
             with patch.dict(os.environ, {
@@ -30,7 +30,7 @@ class CloudRunTests(unittest.TestCase):
                 self.assertIn("<h1>TAIP</h1>", client.get("/", auth=test_auth).text)
                 runtime = client.get("/api/runtime", auth=test_auth).json()
                 self.assertEqual(runtime["mode"], "live")
-                self.assertEqual([model["model_id"] for model in runtime["models"]], ["gemini", "groq", "qwen"])
+                self.assertEqual([model["model_id"] for model in runtime["models"]], ["gemini", "groq", "gemma"])
                 for origin in ({}, {"Origin": "https://other.example"}):
                     response = client.post("/api/sessions", auth=test_auth, headers=origin, json={"prompt": "Orar demo"})
                     self.assertEqual(response.status_code, 403)

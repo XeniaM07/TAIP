@@ -14,19 +14,19 @@ MODULE = ROOT / "deployment" / "windows" / "keys.ps1"
 POWERSHELL = shutil.which("powershell.exe") or shutil.which("powershell")
 FIELDS = (
     "GEMINI_API_KEY", "GROQ_API_KEY",
-    "GEMINI_MODEL", "GROQ_MODEL", "QWEN_MODEL",
+    "GEMINI_MODEL", "GROQ_MODEL", "GEMMA_MODEL",
 )
 VALUES = {
     "GEMINI_API_KEY": "synthetic-gemini-key",
     "GROQ_API_KEY": "synthetic-groq-key",
     "GEMINI_MODEL": "vendor/gemini-exact",
     "GROQ_MODEL": "vendor/groq-exact",
-    "QWEN_MODEL": "vendor/qwen-test",
+    "GEMMA_MODEL": "vendor/gemma-test",
 }
 DEFAULT_MODELS = {
-    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "GEMINI_MODEL": "gemini-3.6-flash",
     "GROQ_MODEL": "openai/gpt-oss-120b",
-    "QWEN_MODEL": "qwen/qwen3.8-27b",
+    "GEMMA_MODEL": "gemma-4-26b-a4b-it",
 }
 KEY_VALUES = {name: value for name, value in VALUES.items() if name.endswith("_API_KEY")}
 
@@ -134,17 +134,18 @@ class WindowsKeyTests(unittest.TestCase):
                 self.write_keys({present + "_API_KEY": "synthetic-one-key", **DEFAULT_MODELS})
                 result = self.run_module()
                 self.assert_safe_error(result, field=missing + "_API_KEY", forbidden=("synthetic-one-key",))
-                self.assertNotIn("QWEN_API_KEY", result["Error"])
+                self.assertNotIn("GEMMA_API_KEY", result["Error"])
 
     def test_models_without_api_credentials_remain_mock(self):
         self.write_keys(DEFAULT_MODELS)
         result = self.run_module()
         self.assertEqual(result.get("Mode"), "mock", result)
 
-    def test_legacy_desktop_files_use_groq_for_qwen_and_ignore_retired_credentials(self):
+    def test_legacy_desktop_files_use_google_for_gemma_and_ignore_retired_credentials(self):
         for provider in ("OPENAI", "OPENROUTER"):
             with self.subTest(provider=provider):
-                retired = {provider + "_API_KEY": "synthetic-retired-secret", provider + "_MODEL": "retired/model"}
+                retired = {provider + "_API_KEY": "synthetic-retired-secret", provider + "_MODEL": "retired/model",
+                           "QWEN_MODEL": "old/groq-model"}
                 self.write_keys(retired)
                 self.assert_safe_error(self.write_provider_files(), field="GROQ_API_KEY", forbidden=retired.values())
                 self.write_keys({**retired, **KEY_VALUES})
@@ -229,7 +230,7 @@ class WindowsKeyTests(unittest.TestCase):
         for field, valid, invalid in (
             ("GEMINI_API_KEY", "k" * 4096, "k" * 4097),
             ("GROQ_MODEL", "m" * 512, "m" * 513),
-            ("QWEN_MODEL", "\u0219" * 256, "\u0219" * 257),
+            ("GEMMA_MODEL", "\u0219" * 256, "\u0219" * 257),
         ):
             with self.subTest(field=field):
                 self.write_keys({**VALUES, field: valid})
@@ -294,7 +295,7 @@ class WindowsKeyTests(unittest.TestCase):
             self.assertEqual(path.parent, self.private / "provider-keys")
             self.assertEqual(path.read_bytes(), key.encode("utf-8"))
             self.assertFalse(path.read_bytes().startswith(b"\xef\xbb\xbf"))
-        for provider in ("GEMINI", "GROQ", "QWEN"):
+        for provider in ("GEMINI", "GROQ", "GEMMA"):
             expected_model = "'" + values[provider + "_MODEL"].replace("'", "\\'") + "'"
             self.assertEqual(lines[provider + "_MODEL"], expected_model)
         self.assertFalse(any(path.is_relative_to(ROOT) for path in self.private.rglob("*")))
@@ -326,6 +327,7 @@ class WindowsKeyTests(unittest.TestCase):
             "OPENROUTER_REQUESTS_PER_DAY='12'",
             "OPENAI_REQUESTS_PER_DAY=8",
             "QWEN_REQUESTS_PER_DAY=7",
+            "GEMMA_REQUESTS_PER_DAY=6",
             "GEMINI_JSON_SCHEMA=true",
         ]
         env_file = self.private / "providers.env"
@@ -341,7 +343,7 @@ class WindowsKeyTests(unittest.TestCase):
             self.assertTrue(set(controls).issubset(lines))
             self.assertFalse(any(line.startswith(("OPENROUTER_MODEL=", "OPENROUTER_API_KEY")) for line in lines))
             self.assertFalse((key_dir / "openai-api-key.txt").exists())
-            self.assertFalse((key_dir / "qwen-api-key.txt").exists())
+            self.assertFalse((key_dir / "gemma-api-key.txt").exists())
             self.assertEqual((key_dir / "groq-api-key.txt").read_text(), KEY_VALUES["GROQ_API_KEY"])
         self.assertEqual(retired_key.read_text(), "synthetic-retired-secret")
 

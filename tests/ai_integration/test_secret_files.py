@@ -21,7 +21,7 @@ class SecretFileTests(unittest.TestCase):
             before = environment.copy()
             configs = load_provider_configs(environment)
             self.assertEqual(configs[0].api_key, "fake-gemini-secret")
-            self.assertEqual(configs[1].api_key, configs[2].api_key)
+            self.assertEqual(configs[0].api_key, configs[2].api_key)
             self.assertEqual(environment, before)
 
     def test_ambiguous_inline_and_file_keys_fail_closed_without_echo(self):

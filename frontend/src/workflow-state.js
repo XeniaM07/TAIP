@@ -3,7 +3,7 @@ export function runtimePrompt(runtime) {
 }
 
 export function modelCatalog(runtime, session) {
-  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI', 'qwen-mock': 'Qwen' };
+  const mockLabels = { 'gemini-mock': 'Gemini', 'groq-llama-mock': 'Groq', 'openai-mock': 'OpenAI', 'qwen-mock': 'Qwen', 'gemma-mock': 'Gemma 4 26B A4B · Google' };
   function displayName(id, label) {
     if (label && label !== id) return label;
     return runtime?.mode === 'mock' && Object.hasOwn(mockLabels, id) ? mockLabels[id] : id;
@@ -60,6 +60,7 @@ const failureMessages = {
   local_rate_limit: 'This model has reached its request budget.',
   admission_unavailable: 'Quota information is temporarily unavailable.',
   provider_unavailable: 'The provider is temporarily unavailable. Try again later.',
+  model_overloaded: 'This model is experiencing high demand. Try another model or retry later.',
   coordinator_busy: 'Other requests are in progress.',
   configuration_error: 'Check the provider configuration.',
   auth_error: 'The provider rejected the credentials.',

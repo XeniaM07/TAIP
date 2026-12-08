@@ -3,16 +3,16 @@
 function Get-TaipProviderFieldNames {
     return @(
         'GEMINI_API_KEY', 'GROQ_API_KEY',
-        'GEMINI_MODEL', 'GROQ_MODEL', 'QWEN_MODEL'
+        'GEMINI_MODEL', 'GROQ_MODEL', 'GEMMA_MODEL'
     )
 }
 
 function Get-TaipProviderModelDefaults {
     # Exact project defaults; availability and charges depend on each account.
     return @{
-        GEMINI_MODEL = 'gemini-3.5-flash-lite'
+        GEMINI_MODEL = 'gemini-3.6-flash'
         GROQ_MODEL = 'openai/gpt-oss-120b'
-        QWEN_MODEL = 'qwen/qwen3.8-27b'
+        GEMMA_MODEL = 'gemma-4-26b-a4b-it'
     }
 }
 
@@ -105,7 +105,7 @@ function Get-TaipKeyConfiguration {
         $separator = $trimmed.IndexOf('=')
         if ($separator -le 0) { throw 'Invalid Desktop keys line. Use NAME=value.' }
         $name = $trimmed.Substring(0, $separator).Trim()
-        $retiredField = $name -cin @('OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENAI_API_KEY', 'OPENAI_MODEL')
+        $retiredField = $name -cin @('QWEN_MODEL', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENAI_API_KEY', 'OPENAI_MODEL')
         if ($name -cne 'MODE' -and $fields -cnotcontains $name -and -not $retiredField) {
             throw 'The Desktop keys file contains an unknown field.'
         }
@@ -173,7 +173,7 @@ function New-TaipKeyTemplate {
         '# Availability and pricing depend on your provider accounts.',
         ('# GEMINI_MODEL=' + $defaults['GEMINI_MODEL']),
         ('# GROQ_MODEL=' + $defaults['GROQ_MODEL']),
-        ('# QWEN_MODEL=' + $defaults['QWEN_MODEL']), ''
+        ('# GEMMA_MODEL=' + $defaults['GEMMA_MODEL']), ''
     ) -join "`n"
     $encoding = New-Object System.Text.UTF8Encoding($false, $true)
     $stream = $null
@@ -254,8 +254,8 @@ function Write-TaipProviderConfiguration {
     # Keep operator limits when refreshing generated model IDs and secret file paths.
     if ([System.IO.File]::Exists($environmentPath)) {
         $globalControl = 'TAIP_AI_(?:TIMEOUT_SECONDS|TEMPERATURE|MAX_(?:OUTPUT_TOKENS|RESPONSE_BYTES|PROMPT_BYTES|INPUT_BYTES|REQUEST_BYTES))'
-        $providerQuota = '(?:GEMINI|GROQ|QWEN|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
-        $providerSchema = '(?:GEMINI|GROQ|QWEN)_JSON_SCHEMA'
+        $providerQuota = '(?:GEMINI|GROQ|GEMMA|QWEN|OPENAI|OPENROUTER)_(?:REQUESTS_PER_(?:MINUTE|DAY)|TOKENS_PER_MINUTE|MAX_CONCURRENT|WARNING_FRACTION)'
+        $providerSchema = '(?:GEMINI|GROQ|GEMMA)_JSON_SCHEMA'
         foreach ($line in [System.IO.File]::ReadLines($environmentPath)) {
             if ($line -cmatch "^\s*(?:export\s+)?(?:$globalControl|$providerQuota|$providerSchema)\s*=") {
                 $lines += $line
