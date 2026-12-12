@@ -38,6 +38,10 @@ python -m compileall -q src tests
 
 On Windows PowerShell, set the import path with `$env:PYTHONPATH = "src"` before the unittest command, or install the project locally using `python -m pip install -e .`.
 
+## Non-functional load test
+
+Run the repeatable API load profile against deterministic mock providers and save the configuration and response-time results as JSON. See [Mock mode load test](docs/LOAD_TESTING.md).
+
 ## Local application (Lab 06)
 
 The API uses deterministic mock providers by default. Sessions and all three model workspaces live in a thread-safe in-memory repository, expire after two hours without activity, and are cleared when the server restarts. There is no account system or persistent database.
