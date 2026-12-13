@@ -1,0 +1,90 @@
+TAIP Lab 10 test outputs
+Date: 2026-12-08
+
+The following sections capture the focused verifier coverage run, system
+integration tests, and mock-mode Locust load test.
+
+======================================================================
+Verifier unit tests with coverage
+Command:
+uv run --extra test pytest tests/mathematical_verification -q --cov=taip.mathematical_verification.timetable_verifier --cov=taip.mathematical_verification.timetable_strategies --cov=taip.mathematical_verification.timetable_chain --cov=taip.mathematical_verification.timetable_audit --cov-report=term-missing --cov-report=html --cov-fail-under=80
+
+======================================================================
+System integration tests
+Command:
+uv run --extra test pytest -v tests/test_end_to_end.py tests/application/test_api_ai_flow.py tests/application/test_workflow.py
+
+======================================================================
+Mock-mode load test
+Configuration: 10 users, 2 users/second ramp-up, 60 seconds
+API host: http://127.0.0.1:8765
+Command:
+uv run --extra test --extra load locust -f tests/load/locustfile.py --host http://127.0.0.1:8765 --headless -u 10 -r 2 -t 60s --only-summary
+
+
+--- Verifier coverage output ---
+............................................................. [ 98%]
+.                                                                      [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.10-final-0 _______________
+
+Name                                                         Stmts   Miss  Cover   Missing
+------------------------------------------------------------------------------------------
+src/taip/mathematical_verification/timetable_audit.py           38      0   100%
+src/taip/mathematical_verification/timetable_chain.py          404     58    86%   79-80, 86, 101-116, 123, 129, 180-181, 249, 275, 315-319, 321, 395-401, 424, 431, 438, 524-529, 535-540, 579-585, 587-593, 599-600, 615-616, 632-633, 646-647, 650-651, 665-666, 675-676, 695-696, 714-715, 733-734, 750, 782, 836, 869
+src/taip/mathematical_verification/timetable_strategies.py      33      0   100%
+src/taip/mathematical_verification/timetable_verifier.py        10      0   100%
+------------------------------------------------------------------------------------------
+TOTAL                                                          485     58    88%
+Coverage HTML written to dir htmlcov
+Required test coverage of 80% reached. Total coverage: 88.04%
+62 passed, 13 subtests passed in 0.35s
+
+--- System integration test output ---
+============================= test session starts ==============================
+platform darwin -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- /Users/generalusemac/facultate/an2/taip/TAIP/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/generalusemac/facultate/an2/taip/TAIP
+configfile: pyproject.toml
+plugins: locust-2.48.0, cov-7.1.0, anyio-4.16.0
+collecting ... collected 11 items
+
+tests/test_end_to_end.py::EndToEndIntegrationTests::test_benchmark_uses_integrated_execution PASSED [  9%]
+tests/test_end_to_end.py::EndToEndIntegrationTests::test_confirmed_problem_reaches_three_models_and_verifier PASSED [ 18%]
+tests/application/test_api_ai_flow.py::RealProviderApiTests::test_partial_provider_failure_is_reconciled_without_automatic_retry PASSED [ 27%]
+tests/application/test_api_ai_flow.py::RealProviderApiTests::test_three_model_flow_makes_six_requests_and_replays_make_zero PASSED [ 36%]
+tests/application/test_api_ai_flow.py::RealProviderApiTests::test_timeout_and_invalid_output_return_safe_failed_session_views 
+tests/application/test_api_ai_flow.py::RealProviderApiTests::test_timeout_and_invalid_output_return_safe_failed_session_views PASSED [ 45%]
+tests/application/test_workflow.py::WorkflowApiTests::test_confirmed_snapshots_are_kept_when_draft_changes PASSED [ 54%]
+tests/application/test_workflow.py::WorkflowApiTests::test_full_mock_flow_and_independent_model_sessions PASSED [ 63%]
+tests/application/test_workflow.py::WorkflowApiTests::test_mock_does_not_invent_data_for_unrecognized_prompts PASSED [ 72%]
+tests/application/test_workflow.py::WorkflowApiTests::test_previous_demo_keeps_slots_without_clock_times PASSED [ 81%]
+tests/application/test_workflow.py::WorkflowApiTests::test_session_id_is_required_to_access_workspace PASSED [ 90%]
+tests/application/test_workflow.py::WorkflowApiTests::test_sessions_are_isolated_and_expire PASSED [100%]
+
+==================== 11 passed, 2 subtests passed in 0.51s =====================
+
+--- Mock-mode Locust load-test output ---
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      GET /api/sessions/:id/compare                                                    730     0(0.00%) |      5       1      14      5 |   12.22        0.00
+POST     POST /api/sessions                                                                10     0(0.00%) |      5       3      10      6 |    0.17        0.00
+POST     POST /api/sessions/:id/extract                                                    30     0(0.00%) |      6       2       9      7 |    0.50        0.00
+POST     POST /api/sessions/:id/models/:model/confirm                                      30     0(0.00%) |      4       1      10      5 |    0.50        0.00
+POST     POST /api/sessions/:id/models/:model/solve                                        30     0(0.00%) |      3       1       7      4 |    0.50        0.00
+POST     POST /api/sessions/:id/models/:model/verify                                       30     0(0.00%) |      3       1       7      3 |    0.50        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       860     0(0.00%) |      5       1      14      5 |   14.40        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      GET /api/sessions/:id/compare                                                           5      6      6      6      7      7      8      9     14     14     14    730
+POST     POST /api/sessions                                                                      6      6      6      9     10     10     10     10     10     10     10     10
+POST     POST /api/sessions/:id/extract                                                          7      8      8      8      9      9      9      9      9      9      9     30
+POST     POST /api/sessions/:id/models/:model/confirm                                            5      6      6      6      7      8     10     10     10     10     10     30
+POST     POST /api/sessions/:id/models/:model/solve                                              4      4      4      5      6      7      7      7      7      7      7     30
+POST     POST /api/sessions/:id/models/:model/verify                                             3      3      4      5      5      5      7      7      7      7      7     30
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              5      6      6      6      7      8      9      9     14     14     14    860
+

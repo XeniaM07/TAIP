@@ -48,6 +48,20 @@ class TimetableComplianceTests(unittest.TestCase):
         self.assertEqual(result.soft_penalty, 1)
         self.assertEqual(result.compliance, TimetableCompliance(2, 2, 100))
 
+    def test_empty_requirement_set_has_no_compliance_score(self):
+        data = replace(self.data, requirements=(), constraints=())
+        result = self.verify((), data)
+        self.assertIsNone(result.compliance)
+
+    def test_extra_unknown_lesson_prevents_a_perfect_compliance_score(self):
+        result = self.verify((
+            LessonAssignment("lesson", 0, "mon1", "lab"),
+            LessonAssignment("lesson", 1, "mon3", "lab"),
+            LessonAssignment("unknown", 0, "tue1", "lab"),
+        ))
+        self.assertEqual(result.status.value, "failed")
+        self.assertIsNone(result.compliance)
+
     def test_incomplete_or_unattributable_verification_has_no_score(self):
         assignments = (LessonAssignment("lesson", 0, "mon1", "lab"), LessonAssignment("lesson", 1, "mon2", "lab"))
         data = replace(self.data, rooms=(replace(self.data.rooms[0], capacity=None), *self.data.rooms[1:]))
