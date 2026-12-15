@@ -88,3 +88,112 @@ POST     POST /api/sessions/:id/models/:model/verify                            
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
          Aggregated                                                                              5      6      6      6      7      8      9      9     14     14     14    860
 
+======================================================================
+Supplementary local runs | 2026-12-15 | Windows | main @ 4586355
+
+--- Prompt handling, provider quotas and session isolation ---
+Python 3.13.13, pytest 9.1.1, PYTHONPATH=src
+Command:
+python -m pytest -q -p no:cacheprovider tests/ai_integration/test_request_guard.py tests/ai_integration/test_prompt_boundaries.py tests/ai_integration/test_ai_limits_integration.py tests/ai_integration/test_rate_limits.py tests/application/test_session_guard.py
+
+.........................................................                                     [100%]
+57 passed, 51 subtests passed in 0.64s
+
+--- Frontend unit tests ---
+Node.js v24.15.0, working directory: frontend
+Command:
+node --test --test-reporter=spec tests/*.test.js
+
+✔ client preserves configured API URL and sends a mutation exactly once (19.3551ms)
+✔ provider HTTP errors retain safe detail, code and Retry-After without retrying (0.8978ms)
+✔ validation errors are readable and non-JSON failures use a status message (0.4754ms)
+✔ deadline aborts a hanging request and explains that the session may have changed (13.7152ms)
+✔ caller cancellation remains an AbortError and does not become a timeout (0.6174ms)
+✔ Retry-After accepts seconds and dates and rejects invalid or negative values (0.0926ms)
+✔ 500 after a mutation reconciles once with GET and never repeats the POST (0.7925ms)
+✔ 502 after a mutation reconciles once with GET and never repeats the POST (0.3097ms)
+✔ connection after a mutation reconciles once with GET and never repeats the POST (0.2943ms)
+✔ deadline after a mutation reconciles once with GET and never repeats the POST (13.3361ms)
+✔ successful mutations consume their returned session without a following GET (0.2854ms)
+✔ a busy reconciliation preserves the original failure and does not poll (0.353ms)
+✔ local validation and read-only failures do not start reconciliation requests (0.1231ms)
+✔ a recovery response from an old session is ignored (0.0875ms)
+✔ partial draft recovery preserves both intended room edits for the next explicit Save (0.7554ms)
+✔ weekly grid retains overlapping lessons and individual clock ranges per weekday (1.4716ms)
+✔ clock labels preserve incomplete data and distinguish local preferences from official times (0.2072ms)
+✔ unmapped times and unresolved requirements remain inspectable (0.8754ms)
+✔ findings link to exact assignments, including duplicate occurrences in different rooms (0.2269ms)
+✔ a report from a previous solution or snapshot cannot mark a current lesson (0.3076ms)
+✔ live mode starts empty and runtime catalog supplies IDs and labels (1.8014ms)
+✔ comparison keeps both Groq-hosted models and their public catalog labels (0.2177ms)
+✔ editor text survives model changes and is isolated from a new session (0.2966ms)
+✔ partial extraction safely handles missing drafts and resets only affected editors (0.1687ms)
+✔ clean editor refresh and an explicit successful reset accept changed server drafts (0.1431ms)
+✔ comparison includes failed catalog models even when the report omits them (0.1258ms)
+✔ failed solve retry requires a matching snapshot, retryable failure and elapsed cooldown (0.2724ms)
+✔ a cached solve resumes its local commit immediately without provider retry permission (0.1597ms)
+✔ a solve rejected before admission can be retried even without a new AI attempt (0.0952ms)
+✔ unrelated updates do not restart a failed model cooldown (0.2432ms)
+✔ same-tick double clicks cannot start two mutations and the gate unlocks after failure (0.4732ms)
+✔ new comparisons abort earlier loads and stale responses cannot update the view (0.1846ms)
+✔ bulk extraction is restricted to untouched workspaces and failures offer explicit actions (0.1086ms)
+✔ both the failure delay and model cooldown expire before another provider request (0.106ms)
+✔ failure feedback identifies account credit, spending and transient service errors safely (0.1189ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 114.2975
+
+--- Browser regression tests with mocked API responses ---
+Command:
+node --test --test-reporter=spec tests/browser/*.test.js
+
+✔ New session opens a blank, focused workspace every time (4412.5567ms)
+✔ bulk extraction skips failed and cooling models and cached work resumes without a usage refresh (4347.3558ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4901.839
+
+--- Randomized timetable interactions (one-off local run) ---
+Example week in headless Chrome with the runtime API stubbed.
+Each iteration picked a view, a class filter or a lesson. Opening and
+closing a lesson counted as two actions. Class counts were compared
+with the 15 lessons on the initial calendar, including repeated selections.
+
+Chrome 159.0.8154.59 / Playwright / 1440x1000 / seed 20261215
+Actions: {"views":241,"filters":259,"opened":250,"closeButton":127,"escape":123}
+Uncaught page errors, crashes or unexpected API calls: 0
+Checked selected view and visible lesson counts by class after each interaction or dialog cycle.
+1000 actions completed in 10.98 s
+
+--- Mock API concurrency (one-off local run) ---
+Python 3.13.13, HTTPX 0.28.1, FastAPI 0.136.3, Uvicorn 0.49.0
+Loopback HTTP, one Uvicorn worker, 25 pooled connections, no think time.
+Four consecutive batches of 25 concurrent sessions used MOCK_DEMO_PROMPT.
+Each session made 14 requests, starting with creation, followed by extract,
+confirm, solve and verify for each of three mock models, then one comparison.
+Checks covered HTTP status, workflow transitions, verified results for all
+three models and the session ID returned by comparison.
+
+Timings include client wait and response download. The initial runtime
+check is excluded. Percentiles use the nearest rank within each group.
+
+Sessions: 100 unique, 0 failed workflows
+Operation   Requests   Median ms    P95 ms    Max ms
+create           100       102.1     401.4     573.0
+extract          300        62.3     356.1     855.6
+confirm          300        53.2     370.0     620.4
+solve            300        58.8     326.6     761.6
+verify           300        46.9     329.4     823.9
+compare          100        30.2     206.8     344.9
+Overall         1400        56.9     349.4     855.6
+Elapsed: 6.77 s, throughput: 206.65 requests/s
