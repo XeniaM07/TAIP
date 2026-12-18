@@ -1,0 +1,37 @@
+{
+  "started_at": "2026-12-12T09:56:40.973551+00:00",
+  "completed_at": "2026-12-12T09:57:11.043553+00:00",
+  "configuration": {
+    "base_url": "http://127.0.0.1:8000",
+    "runtime_mode": "mock",
+    "model_ids": [
+      "gemini-mock",
+      "groq-llama-mock",
+      "qwen-mock"
+    ],
+    "duration_seconds": 30.0,
+    "actual_elapsed_seconds": 30.07,
+    "concurrency": 5,
+    "request_timeout_seconds": 10,
+    "setup_requests_excluded": 10,
+    "workflow": "confirm/solve/verify every mock model, then compare on one pre-created session per user",
+    "ai_provider_requests": 0
+  },
+  "results": {
+    "workflows_started": 884,
+    "workflow_failures": 0,
+    "http_requests": 8840,
+    "http_failures": 0,
+    "requests_per_second": 293.984,
+    "response_time_ms": {
+      "min": 4.485,
+      "mean": 16.993,
+      "p50": 14.936,
+      "p95": 30.035,
+      "p99": 46.046,
+      "max": 85.141,
+      "samples": 8840
+    },
+    "failures": []
+  }
+}
